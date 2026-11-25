@@ -52,6 +52,9 @@
 #define acquires(order) ((order) & 1)
 #define releases(order) ((order) & 2)
 
+/** Scratch: whether the write just made releases, for a @c wake in the same step to read. */
+hidden byte wrote_released;
+
 /*  Under @c sc every location is one word and every access one atomic step, so each inline below is
  *  the interface the views further down implement, with the orders dropped. */
 #if memory == sc
@@ -62,23 +65,23 @@ int words[location_count];
 inline load(t, l, order, out) { atomic { out = words[l] } }
 
 /** Writes @p value to location @p l. */
-inline store(t, l, order, value) { atomic { words[l] = value } }
+inline store(t, l, order, value) { atomic { words[l] = value; wrote_released = (releases(order) != 0) } }
 
 /** Reads location @p l into @p observed and writes @p updated in the same step. */
 inline read_modify_write(t, l, order, observed, updated) {
-    atomic { observed = words[l]; words[l] = updated }
+    atomic { observed = words[l]; words[l] = updated; wrote_released = (releases(order) != 0) }
 }
 
 /** Reads location @p l into @p observed and writes @p updated only under @p condition. */
 inline read_modify_write_if(t, l, order, condition, observed, updated) {
-    atomic { observed = words[l]; if :: condition -> words[l] = updated :: else fi }
+    atomic { observed = words[l]; if :: condition -> words[l] = updated; wrote_released = (releases(order) != 0) :: else fi }
 }
 
 /** Swaps @p desired in where @p l holds @p expected, else reads it into @p expected. */
 inline compare_exchange(t, l, order, expected, desired, succeeded) {
     atomic {
         if
-        :: words[l] == expected -> words[l] = desired; succeeded = true
+        :: words[l] == expected -> words[l] = desired; succeeded = true; wrote_released = (releases(order) != 0)
         :: else -> expected = words[l]; succeeded = false
         fi
     }
@@ -224,7 +227,8 @@ inline append(t, l, order, value) {
     newest[l] = newest[l] + 1;
     history_value[write_index(l, newest[l])] = value;
     current[thread_index(t, l)] = newest[l];
-    stamp(t, l, newest[l], order)
+    stamp(t, l, newest[l], order);
+    wrote_released = (releases(order) != 0)
 }
 
 #if memory == far

@@ -433,7 +433,7 @@ struct opaque_pool_t {
     char name[FORKUNION_POOL_NAME_CAPACITY] {};
 
     opaque_pool_t(char const *pool_name, fu::capabilities_t pool_capabilities) noexcept : effective(pool_capabilities) {
-        char const *const source = pool_name ? pool_name : "forkunion";
+        char const *const source = pool_name ? pool_name : fu::default_pool_name_k;
         size_t i = 0;
         for (; i + 1 < sizeof(name) && source[i]; ++i) name[i] = source[i];
         name[i] = '\0';
@@ -973,7 +973,7 @@ fu_status_t fu_pool_spawn(fu_topology_t topology, fu_pool_t pool, size_t threads
     if (!pool || !topology) return fu_invalid_argument_k;
     if (c_exclusivity != fu_caller_inclusive_k && c_exclusivity != fu_caller_exclusive_k) return fu_invalid_argument_k;
     opaque_pool_t *opaque = upcast_pool(pool);
-    auto exclusivity = c_exclusivity == fu_caller_inclusive_k ? fu::caller_inclusive_k : fu::caller_exclusive_k;
+    auto const exclusivity = static_cast<fu::caller_exclusivity_t>(c_exclusivity);
 
     // Whole-machine pool is distributed when the mask allows placing memory on domains, else flat.
     if (opaque->effective & fu::capability_place_memory_on_domain_k)
@@ -986,7 +986,7 @@ fu_status_t fu_pool_spawn_on(fu_topology_t topology, fu_pool_t pool, size_t comp
     if (!pool || !topology) return fu_invalid_argument_k;
     if (c_exclusivity != fu_caller_inclusive_k && c_exclusivity != fu_caller_exclusive_k) return fu_invalid_argument_k;
     opaque_pool_t *opaque = upcast_pool(pool);
-    auto exclusivity = c_exclusivity == fu_caller_inclusive_k ? fu::caller_inclusive_k : fu::caller_exclusive_k;
+    auto const exclusivity = static_cast<fu::caller_exclusivity_t>(c_exclusivity);
 
     fu::machine_topology_t const &machine = *upcast_topology(topology);
     // A refused spawn and an out-of-range domain are distinct answers here.
@@ -1002,7 +1002,7 @@ fu_status_t fu_pool_spawn_near_memory_domain(fu_topology_t topology, fu_pool_t p
     if (!pool || !topology) return fu_invalid_argument_k;
     if (c_exclusivity != fu_caller_inclusive_k && c_exclusivity != fu_caller_exclusive_k) return fu_invalid_argument_k;
     opaque_pool_t *opaque = upcast_pool(pool);
-    auto exclusivity = c_exclusivity == fu_caller_inclusive_k ? fu::caller_inclusive_k : fu::caller_exclusive_k;
+    auto const exclusivity = static_cast<fu::caller_exclusivity_t>(c_exclusivity);
     fu::machine_topology_t const &machine = *upcast_topology(topology);
 
     // Reject an unknown domain id before deciding how to spawn.
@@ -1104,12 +1104,9 @@ fu_status_t fu_pool_caller_exclusivity(fu_pool_t pool, fu_caller_exclusivity_t *
     if (!pool) return fu_invalid_argument_k;
     opaque_pool_t *opaque = upcast_pool(pool);
     if (opaque->variants.kind_ == fu::pool_kind_t::unknown_k) return fu_not_spawned_k;
-    *exclusivity_out = visit(
-        [](auto &variant) {
-            return variant.caller_exclusivity() == fu::caller_inclusive_k ? fu_caller_inclusive_k
-                                                                          : fu_caller_exclusive_k;
-        },
-        opaque->variants, fu_caller_inclusive_k);
+    *exclusivity_out =
+        visit([](auto &variant) { return static_cast<fu_caller_exclusivity_t>(variant.caller_exclusivity()); },
+              opaque->variants, fu_caller_inclusive_k);
     return fu_success_k;
 }
 
@@ -1263,6 +1260,12 @@ static bool runs_exclusive(opaque_pool_t &opaque) noexcept {
                  false);
 }
 
+/** Whether the calling thread is thread 0 of @p opaque, whose forks finish inside the dispatch
+ *  enclosing its slice, so they never take or free the split-dispatch slot. */
+static bool called_on_thread_zero(opaque_pool_t &opaque) noexcept {
+    return visit([](auto &variant) { return variant.called_on_thread_zero(); }, opaque.variants, false);
+}
+
 fu_status_t fu_pool_unsafe_for_threads(fu_pool_t pool, fu_for_threads_t callback, fu_lambda_context_t context,
                                        fu_generation_t *generation_out) {
     if (!generation_out) return fu_invalid_argument_k;
@@ -1270,6 +1273,15 @@ fu_status_t fu_pool_unsafe_for_threads(fu_pool_t pool, fu_for_threads_t callback
     if (!pool || !callback) return fu_invalid_argument_k;
     opaque_pool_t *opaque = upcast_pool(pool);
     if (!spawned(opaque->variants)) return fu_not_spawned_k;
+    // ? Thread 0's fork ends inside this call, leaving the slot to the dispatch enclosing its slice
+    if (called_on_thread_zero(*opaque)) {
+        auto fork = [=](fu::thread_in_domain_t pinned) noexcept {
+            callback(context, pinned.thread, pinned.compute_domain);
+        };
+        *generation_out = visit([&](auto &variant) -> fu_generation_t { return variant.unsafe_for_threads(fork); },
+                                opaque->variants, fu_generation_t {0});
+        return *generation_out ? fu_success_k : fu_contended_k;
+    }
     // The slot is claimed before the pool, so a refused caller never overwrites a live callback
     fu_for_threads_t idle = nullptr;
     if (!opaque->current_callback.compare_exchange_strong(idle, callback, std::memory_order_acquire,
@@ -1307,7 +1319,10 @@ fu_status_t fu_pool_is_complete(fu_pool_t pool, fu_generation_t generation, fu_b
 void fu_pool_unsafe_join(fu_pool_t pool, fu_generation_t generation) {
     assert(pool != nullptr);
     opaque_pool_t *opaque = upcast_pool(pool);
-    if (opaque->current_callback.load(std::memory_order_relaxed) == nullptr) return; // ? Nothing split-dispatched
+    // Acquired, so a joiner finding the slot already cleared still follows the dispatch it joined
+    if (opaque->current_callback.load(std::memory_order_acquire) == nullptr) return; // ? Nothing split-dispatched
+    // ? Thread 0's forks ended inside them, and the slot belongs to the dispatch around its slice
+    if (called_on_thread_zero(*opaque)) return;
     if (runs_exclusive(*opaque)) {
         // Thread 0 may finish a dispatch before its submitter stores the token, so on an exclusive
         // pool a join waits for whatever dispatch runs and reads no token at all

@@ -19,6 +19,10 @@
  *      on it forever
  *  @verify stuck sc nap_wakes_kernel=false: a @c sleep then a @c nap leaves a worker in the kernel,
  *      where the store wakes nobody, and the dispatch reads nap and skips its wake
+ *  @verify pass sc,rc11 wake_on_release_only=true: every write a waiter needs releases, so a
+ *      monitor that wakes on those alone loses nothing
+ *  @verify stuck sc wake_on_release_only=true wake_order=order_relaxed: there, the relaxed store
+ *      back to grind wakes no worker napping on the mood
  */
 #define thread_count 3
 #define location_count 10

@@ -183,11 +183,11 @@ struct linux_numa_allocator {
         if (size_bytes == 0) return {};
 
         // Try 1 GB Huge Pages, for buffers larger than 2 GB
-        if (size_bytes >= (2u * page_size_1g_k))
+        if (huge_pages_worth(size_bytes, page_size_1g_k))
             if (auto result = allocate_at_least(size, page_size_1g_k); result) return result;
 
         // Try 2 MB Huge Pages, for buffers larger than 4 MB
-        if (size_bytes >= (2u * page_size_2m_k))
+        if (huge_pages_worth(size_bytes, page_size_2m_k))
             if (auto result = allocate_at_least(size, page_size_2m_k); result) return result;
 
         return allocate_at_least(size, default_page_size_);
@@ -210,11 +210,11 @@ struct linux_numa_allocator {
         // ! Huge Pages are therefore only an option for exact multiples of their size.
 
         // Try 1 GB Huge Pages, for buffers larger than 2 GB
-        if (size_bytes >= (2u * page_size_1g_k) && size_bytes % page_size_1g_k == 0)
+        if (huge_pages_worth(size_bytes, page_size_1g_k) && size_bytes % page_size_1g_k == 0)
             if (auto result = allocate(size, page_size_1g_k); result) return result;
 
         // Try 2 MB Huge Pages, for buffers larger than 4 MB
-        if (size_bytes >= (2u * page_size_2m_k) && size_bytes % page_size_2m_k == 0)
+        if (huge_pages_worth(size_bytes, page_size_2m_k) && size_bytes % page_size_2m_k == 0)
             if (auto result = allocate(size, page_size_2m_k); result) return result;
 
         return allocate(size, default_page_size_);
@@ -340,9 +340,9 @@ struct linux_symmetric_allocator {
         if (!topology_) return {};
         size_type const size_bytes = bytes_for_elements(size, sizeof(value_type));
         if (size_bytes == 0) return {}; // ! Zero elements, or a byte count that would wrap
-        if (size_bytes >= (2u * page_size_1g_k))
+        if (huge_pages_worth(size_bytes, page_size_1g_k))
             if (auto result = allocate_at_least(size, page_size_1g_k); result) return result;
-        if (size_bytes >= (2u * page_size_2m_k))
+        if (huge_pages_worth(size_bytes, page_size_2m_k))
             if (auto result = allocate_at_least(size, page_size_2m_k); result) return result;
         return allocate_at_least(size, default_page_size_);
     }
@@ -533,9 +533,9 @@ struct freebsd_numa_allocator {
     allocation_result<value_type *, size_type> allocate_at_least(size_type size) noexcept {
         size_type const size_bytes = bytes_for_elements(size, sizeof(value_type));
         if (size_bytes == 0) return {};
-        if (size_bytes >= (2u * page_size_1g_k))
+        if (huge_pages_worth(size_bytes, page_size_1g_k))
             if (auto result = allocate_at_least(size, page_size_1g_k); result) return result;
-        if (size_bytes >= (2u * page_size_2m_k))
+        if (huge_pages_worth(size_bytes, page_size_2m_k))
             if (auto result = allocate_at_least(size, page_size_2m_k); result) return result;
         return allocate_at_least(size, default_page_size_);
     }
@@ -544,9 +544,9 @@ struct freebsd_numa_allocator {
         size_type const size_bytes = bytes_for_elements(size, sizeof(value_type));
         if (size_bytes == 0) return {};
         // ! As on Linux, `deallocate(p, n)` only knows `n` - exact-multiple huge pages only.
-        if (size_bytes >= (2u * page_size_1g_k) && size_bytes % page_size_1g_k == 0)
+        if (huge_pages_worth(size_bytes, page_size_1g_k) && size_bytes % page_size_1g_k == 0)
             if (auto result = allocate(size, page_size_1g_k); result) return result;
-        if (size_bytes >= (2u * page_size_2m_k) && size_bytes % page_size_2m_k == 0)
+        if (huge_pages_worth(size_bytes, page_size_2m_k) && size_bytes % page_size_2m_k == 0)
             if (auto result = allocate(size, page_size_2m_k); result) return result;
         return allocate(size, default_page_size_);
     }
@@ -672,9 +672,9 @@ struct freebsd_symmetric_allocator {
         if (!topology_) return {};
         size_type const size_bytes = bytes_for_elements(size, sizeof(value_type));
         if (size_bytes == 0) return {}; // ! Zero elements, or a byte count that would wrap
-        if (size_bytes >= (2u * page_size_1g_k))
+        if (huge_pages_worth(size_bytes, page_size_1g_k))
             if (auto result = allocate_at_least(size, page_size_1g_k); result) return result;
-        if (size_bytes >= (2u * page_size_2m_k))
+        if (huge_pages_worth(size_bytes, page_size_2m_k))
             if (auto result = allocate_at_least(size, page_size_2m_k); result) return result;
         return allocate_at_least(size, default_page_size_);
     }

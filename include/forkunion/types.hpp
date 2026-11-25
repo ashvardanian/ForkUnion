@@ -864,10 +864,12 @@ constexpr char const *status_to_string(status_t status) noexcept {
  *  This enum affects how the join is performed.
  *  If the caller is inclusive, 1/Nth of the call will be executed by the calling thread, as opposed
  *  to workers, and the join will happen inside of the calling scope.
+ *  Each enumerator takes its value from the C enumerator of @c fu_caller_exclusivity_t it mirrors,
+ *  as @c status_t does from @c fu_status_t.
  */
 enum caller_exclusivity_t : unsigned int {
-    caller_inclusive_k = 0,
-    caller_exclusive_k = 1,
+    caller_inclusive_k = fu_caller_inclusive_k,
+    caller_exclusive_k = fu_caller_exclusive_k,
 };
 
 /** Defines the mood of the thread-pool, whether it is busy or about to die. */
@@ -1599,7 +1601,7 @@ class dynamic_array {
     using allocator_t = typename std::allocator_traits<allocator_type_>::template rebind_alloc<value_t>;
 
     /** Allocator used to acquire and release the heap block. */
-    allocator_t allocator_ {};
+    [[no_unique_address]] allocator_t allocator_ {};
 
     /** Pointer to the heap block, or nullptr when empty. */
     value_t *data_ {nullptr};
@@ -1775,7 +1777,7 @@ class dynamic_padded_array {
     std::size_t bytes_total_ {0};
 
     /** Raw byte allocator that backs the buffer. */
-    raw_allocator_t allocator_ {};
+    [[no_unique_address]] raw_allocator_t allocator_ {};
 
     object_t *ptr(std::size_t i) noexcept { return reinterpret_cast<object_t *>(raw_ + i * bytes_per_object_); }
     object_t const *ptr(std::size_t i) const noexcept {
@@ -2497,6 +2499,10 @@ inline void drain_claim(pool_type_ &pool, index_type_ const slice, locator_type_
  *  passes @c n. When <tt>n <= threads</tt> every slice is empty and <tt>end == 0</tt>, so no cursor passes
  *  @c threads, which may exceed @c n but must be representable anyway for the pool to have spawned.
  *  Either way <tt>max(cursor) == max(n, threads)</tt>, and no index type can wrap.
+ *
+ *  One exception: a dynamic fork thread 0 nests in its own slice drains every cursor first, so
+ *  thread 0's next increment may store one past that bound. It still returns at most the bound,
+ *  and nothing reads that cursor again before the next rewind.
  */
 template <typename pool_type_, typename fork_type_, typename index_type_>
 class invoke_for_n_dynamic {

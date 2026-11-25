@@ -19,6 +19,9 @@
 namespace ashvardanian {
 namespace forkunion {
 
+/** The name a pool and its threads take when given none or an empty one. */
+inline constexpr char default_pool_name_k[] = "forkunion";
+
 #if FORKUNION_WITH_OS_THREADS
 
 #if FORKUNION_WITH_RESCHEDULE_THREADS_BY_CLASS && FORKUNION_OS_LINUX_
@@ -212,7 +215,7 @@ struct colocated_pool {
     /* Thread-pool-specific variables. */
 
     /** Allocator placing the pool's own state on its memory domain. */
-    allocator_t allocator_ {};
+    [[no_unique_address]] allocator_t allocator_ {};
 
     /**
      *  @brief One padded @c pinned_thread_t per thread: its handle, kernel id, and claim cursor.
@@ -279,12 +282,12 @@ struct colocated_pool {
     colocated_pool &operator=(colocated_pool &&) = delete;
     colocated_pool &operator=(colocated_pool const &) = delete;
 
-    explicit colocated_pool(char const *name = "forkunion") noexcept { rename(name); }
+    explicit colocated_pool(char const *name = default_pool_name_k) noexcept { rename(name); }
 
     /** Replaces the pool's name; only threads spawned after the call pick it up. */
     void rename(char const *name) noexcept {
         // Accept NULL or empty names by falling back to a sensible default
-        char const *effective_name = (name && name[0] != '\0') ? name : "forkunion";
+        char const *effective_name = (name && name[0] != '\0') ? name : default_pool_name_k;
         std::size_t const source_length = std::strlen(effective_name);
         std::size_t const name_length = source_length < sizeof(name_) ? source_length : sizeof(name_) - 1;
         std::memcpy(name_, effective_name, name_length);
@@ -614,6 +617,8 @@ struct colocated_pool {
      *  operations to an underlying C++ engine, where latency is irrelevant.
      */
     void sleep(std::size_t const wake_up_periodicity_micros = 0) noexcept {
+        assert(atomic_ref<thread_index_t>(threads_to_sync_).load(std::memory_order_relaxed) == 0 &&
+               "Pools change mood only between one thread's tasks, never beside a dispatch");
         atomic_ref<std::size_t>(wake_up_periodicity_micros_)
             .store(wake_up_periodicity_micros, std::memory_order_relaxed);
         atomic_ref<mood_t>(mood_).store(os_waits_on_words_k ? mood_t::sleep_k : mood_t::nap_k,
@@ -629,6 +634,8 @@ struct colocated_pool {
      *  hint, so where the platform allows, the workers also drop to the idle scheduling class.
      */
     void nap() noexcept {
+        assert(atomic_ref<thread_index_t>(threads_to_sync_).load(std::memory_order_relaxed) == 0 &&
+               "Pools change mood only between one thread's tasks, never beside a dispatch");
         mood_t const mood = atomic_ref<mood_t>(mood_).load(std::memory_order_relaxed);
         atomic_ref<mood_t>(mood_).store(mood_t::nap_k, std::memory_order_release);
         // ? Or the dispatch finds a nap and leaves the workers blocked
@@ -727,7 +734,7 @@ struct colocated_pool {
     generation_t unsafe_for_threads(fork_type_ &fork) noexcept {
         assert(threads_count() != 0 && "Thread pool not initialized");
         // Thread 0 runs code only inside a slice, still holding its own unit of the countdown
-        if (called_on_thread_zero_()) return fork_from_thread_zero_(fork);
+        if (called_on_thread_zero()) return fork_from_thread_zero_(fork);
         if (!claim_(threads_count())) return 0;
         if constexpr (is_dynamic_invoker<fork_type_>) fork.rewind(); // ? The cursors are ours only from here
         return publish_(fork);
@@ -757,6 +764,10 @@ struct colocated_pool {
         assert((generation & 1u) == 1 && "Generation tokens are always odd");
         micro_yield_t micro_yield;
         if (caller_exclusivity() == caller_exclusive_k) {
+            assert((!called_on_thread_zero() ||
+                    atomic_ref<generation_t const>(dispatched_generation_).load(std::memory_order_relaxed) !=
+                        generation) &&
+                   "Thread 0 can't join the dispatch enclosing its own slice");
             // Thread 0's own forks read complete at once: they finish inside `unsafe_for_threads`
             epoch_index_t epoch;
             while (
@@ -784,10 +795,30 @@ struct colocated_pool {
             micro_yield(&epoch_, generation, static_cast<thread_index_t>(0), wait_uncapped_k);
     }
 
+    /** Whether the calling thread is worker 0 of a caller-exclusive pool, whose forks finish inside
+     *  the dispatch enclosing its slice; an inclusive pool's slot 0 is its caller. */
+    bool called_on_thread_zero() const noexcept {
+        if (caller_exclusivity() != caller_exclusive_k || pthreads_.size() == 0) return false;
+#if FORKUNION_OS_WINDOWS_
+        return pthreads_[0].id.load(std::memory_order_relaxed) == current_thread_id();
+#else
+        // A thread-local read, where `current_thread_id` costs a `gettid` syscall on Linux
+        return ::pthread_equal(pthreads_[0].handle.load(std::memory_order_relaxed), ::pthread_self()) != 0;
+#endif
+    }
+
     /** Blocks the calling thread until the currently broadcasted task finishes. */
     void unsafe_join() noexcept {
         epoch_index_t const current_epoch = atomic_ref<epoch_index_t>(epoch_).load(std::memory_order_acquire);
-        if (current_epoch & 1u) unsafe_join(static_cast<generation_t>(current_epoch)); // ? Even means idle
+        // Even means idle. An odd epoch may be a fork from thread 0, stepped past the dispatch
+        // enclosing it, whose own token reads complete at once, so an exclusive pool joins the
+        // dispatch its claimer recorded before publishing it.
+        if ((current_epoch & 1u) == 0) return;
+        // ? Thread 0's forks ended inside them, and the dispatch around its slice can't end first
+        if (called_on_thread_zero()) return;
+        if (caller_exclusivity() == caller_exclusive_k)
+            return unsafe_join(atomic_ref<generation_t>(dispatched_generation_).load(std::memory_order_acquire));
+        unsafe_join(static_cast<generation_t>(current_epoch));
     }
 
 #pragma endregion Advanced
@@ -906,7 +937,8 @@ struct colocated_pool {
         epoch_index_t previous_epoch;
         while ((previous_epoch = atomic_ref<epoch_index_t>(epoch_).load(std::memory_order_acquire)) & 1u)
             micro_yield(&epoch_, previous_epoch, static_cast<thread_index_t>(0), wait_uncapped_k);
-        atomic_ref<generation_t>(dispatched_generation_).store(previous_epoch + 1, std::memory_order_relaxed);
+        // Released, so a joiner or poller reading another generation here sees this one's results
+        atomic_ref<generation_t>(dispatched_generation_).store(previous_epoch + 1, std::memory_order_release);
         return step_epoch_and_wake_(previous_epoch + 1);
     }
 
@@ -951,7 +983,7 @@ struct colocated_pool {
      *  dispatch does. A fork from thread 0 leaves the generation enclosing it recorded. */
     bool completed_at_(generation_t generation, epoch_index_t epoch) const noexcept {
         return (epoch & 1u) == 0 ||
-               atomic_ref<generation_t const>(dispatched_generation_).load(std::memory_order_relaxed) != generation;
+               atomic_ref<generation_t const>(dispatched_generation_).load(std::memory_order_acquire) != generation;
     }
 
     /** Waits until one unit remains in the countdown: thread 0's own, or a distributed dispatch's
@@ -990,13 +1022,6 @@ struct colocated_pool {
         epoch_index_t const epoch = atomic_ref<epoch_index_t>(epoch_).load(std::memory_order_relaxed);
         atomic_ref<thread_index_t>(threads_to_sync_).store(0, std::memory_order_release);
         atomic_ref<epoch_index_t>(epoch_).store(epoch + 1, std::memory_order_release);
-    }
-
-    /** Whether the calling thread is worker 0 of a caller-exclusive pool; an inclusive pool's
-     *  slot 0 is its caller. */
-    bool called_on_thread_zero_() const noexcept {
-        return caller_exclusivity() == caller_exclusive_k && pthreads_.size() != 0 &&
-               pthreads_[0].id.load(std::memory_order_relaxed) == current_thread_id();
     }
 
     /**
@@ -1454,11 +1479,11 @@ struct distributed_pool {
     distributed_pool &operator=(distributed_pool &&) = delete;
     distributed_pool &operator=(distributed_pool const &) = delete;
 
-    distributed_pool() noexcept : distributed_pool("forkunion") {}
+    distributed_pool() noexcept : distributed_pool(default_pool_name_k) {}
 
     explicit distributed_pool(char const *name) noexcept {
         // Accept null or empty names by falling back to a sensible default
-        char const *effective_name = (name && name[0] != '\0') ? name : "forkunion";
+        char const *effective_name = (name && name[0] != '\0') ? name : default_pool_name_k;
         std::size_t const source_length = std::strlen(effective_name);
         std::size_t const name_length = source_length < sizeof(name_) ? source_length : sizeof(name_) - 1;
         std::memcpy(name_, effective_name, name_length);
@@ -1711,7 +1736,7 @@ struct distributed_pool {
         assert(colocations_ && "Thread pools must be initialized before broadcasting");
 
         // Thread 0 runs code only inside a slice, while every sub-pool still counts a unit for it
-        if (colocations_[0].called_on_thread_zero_()) return fork_from_thread_zero_(fork);
+        if (colocations_[0].called_on_thread_zero()) return fork_from_thread_zero_(fork);
 
         // Claim every sub-pool before publishing on any, so a refused dispatch leaves none running.
         // Sub-pools without thread 0 count one extra unit, a hold its slice ends, so they stay
@@ -1759,7 +1784,7 @@ struct distributed_pool {
     void unsafe_join(generation_t generation) noexcept {
         assert(colocations_ && "Thread pools must be initialized before broadcasting");
         // ? Thread 0's forks finish inside their dispatch
-        if (colocations_[0].called_on_thread_zero_()) return;
+        if (colocations_[0].called_on_thread_zero()) return;
 
         // Join the caller-hosting compute_domain first: on inclusive pools its slice runs here and
         // overlaps the remote sub-pools' completion instead of waiting behind them.
@@ -1767,9 +1792,16 @@ struct distributed_pool {
         for (std::size_t i = 1; i < colocations_.size(); ++i) colocations_[i].unsafe_join(generation);
     }
 
+    /** Whether the calling thread is worker 0 of a caller-exclusive pool, whose forks finish inside
+     *  the dispatch enclosing its slice; an inclusive pool's slot 0 is its caller. */
+    bool called_on_thread_zero() const noexcept { return colocations_ && colocations_[0].called_on_thread_zero(); }
+
     /** Blocks the calling thread until the currently broadcasted task finishes. */
     void unsafe_join() noexcept {
         assert(colocations_ && "Thread pools must be initialized before broadcasting");
+        // ? Thread 0's forks finish inside their dispatch, and a remote sub-pool's recorded
+        // generation is the one enclosing its slice
+        if (colocations_[0].called_on_thread_zero()) return;
 
         // Wait for everyone to finish, starting from the caller-hosting compute_domain
         colocations_[0].unsafe_join();
@@ -2255,7 +2287,7 @@ class measured_fabric {
 
   private:
     /** Allocator the derivation scratch rebinds from; the arrays rebind their own. */
-    allocator_t allocator_ {};
+    [[no_unique_address]] allocator_t allocator_ {};
 
     /** The observation log: sparse, only walked edges exist, each metric enveloped on query. */
     dynamic_array<measured_edge_t, edges_allocator_t> edges_;

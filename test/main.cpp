@@ -1033,6 +1033,41 @@ static void test_forks_from_thread_zero() noexcept {
     expect_true(plain_visits.load() == threads);
 }
 
+/** On an exclusive pool a token-less join from thread 0's slice, past a fork of its own, returns at
+ *  once: the dispatch enclosing that slice can't end before it does. */
+template <typename make_pool_type_ = make_pool_t>
+static void test_tokenless_join_on_thread_zero_returns() noexcept {
+
+    auto maker = make_pool_type_ {};
+    // ? Thread 0 stuck in its join would hang the teardown, so a failed wait leaks the pool instead
+    auto *pool = new auto(maker.construct());
+    if (!expect_true(fu::succeeded(pool->spawn(maker.scope(), fu::caller_exclusive_k)))) return delete pool;
+    std::size_t const threads = pool->threads_count();
+
+    std::atomic<std::size_t> forked {0};
+    std::atomic<bool> joined {false};
+    auto count_fork = [&](std::size_t) noexcept { forked.fetch_add(1, std::memory_order_relaxed); };
+    auto outer = [&](std::size_t thread) noexcept {
+        if (thread != 0) return;
+        auto const fork_generation = pool->unsafe_for_threads(count_fork);
+        expect_true(fork_generation != 0 && pool->is_complete(fork_generation));
+        pool->unsafe_join();
+        joined.store(true, std::memory_order_release);
+    };
+
+    auto const generation = pool->unsafe_for_threads(outer);
+    expect_true(generation != 0);
+    if (!expect_true(spin_until([&] { return joined.load(std::memory_order_acquire); }))) return;
+    expect_true(spin_until([&] { return pool->is_complete(generation); }));
+    pool->unsafe_join();
+    expect_equal(forked.load(std::memory_order_relaxed), threads);
+
+    std::atomic<std::size_t> plain_visits {0};
+    pool->for_threads([&](std::size_t) noexcept { plain_visits.fetch_add(1, std::memory_order_relaxed); });
+    expect_equal(plain_visits.load(std::memory_order_relaxed), threads);
+    delete pool;
+}
+
 /** Verifies guard timing: dispatch at construction, and the inclusive caller's slice at join. */
 template <typename make_pool_type_ = make_pool_t>
 static void test_broadcast_join_dispatches_at_construction() noexcept {
@@ -2472,6 +2507,7 @@ int main(int argc, char **argv) {
     run_test_case("test_generation_on_a_lone_caller", test_generation_on_a_lone_caller);
     run_test_case("test_generation_on_a_lone_worker", test_generation_on_a_lone_worker);
     run_test_case("test_forks_from_thread_zero<>", test_forks_from_thread_zero<>);
+    run_test_case("test_tokenless_join_on_thread_zero_returns<>", test_tokenless_join_on_thread_zero_returns<>);
     run_test_case("test_generation_survives_back_to_back_dispatches<>",
                   test_generation_survives_back_to_back_dispatches<>);
     run_test_case("test_mixed_exclusivity_overlaps_through_tokens<>", test_mixed_exclusivity_overlaps_through_tokens<>);
@@ -2511,6 +2547,8 @@ int main(int argc, char **argv) {
                   test_generation_inclusive_join_runs_the_caller_slice<make_colocated_pool_t>);
     run_test_case("test_forks_from_thread_zero<make_colocated_pool_t>",
                   test_forks_from_thread_zero<make_colocated_pool_t>);
+    run_test_case("test_tokenless_join_on_thread_zero_returns<make_colocated_pool_t>",
+                  test_tokenless_join_on_thread_zero_returns<make_colocated_pool_t>);
     run_test_case("test_generation_survives_back_to_back_dispatches<make_colocated_pool_t>",
                   test_generation_survives_back_to_back_dispatches<make_colocated_pool_t>);
     run_test_case("test_mixed_exclusivity_overlaps_through_tokens<make_colocated_pool_t>",
@@ -2559,6 +2597,8 @@ int main(int argc, char **argv) {
                   test_generation_inclusive_join_runs_the_caller_slice<make_distributed_pool_t>);
     run_test_case("test_forks_from_thread_zero<make_distributed_pool_t>",
                   test_forks_from_thread_zero<make_distributed_pool_t>);
+    run_test_case("test_tokenless_join_on_thread_zero_returns<make_distributed_pool_t>",
+                  test_tokenless_join_on_thread_zero_returns<make_distributed_pool_t>);
     run_test_case("test_generation_survives_back_to_back_dispatches<make_distributed_pool_t>",
                   test_generation_survives_back_to_back_dispatches<make_distributed_pool_t>);
     run_test_case("test_mixed_exclusivity_overlaps_through_tokens<make_distributed_pool_t>",

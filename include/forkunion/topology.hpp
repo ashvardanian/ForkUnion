@@ -472,6 +472,14 @@ inline constexpr std::size_t page_size_2m_k = 2ull * 1024ull * 1024ull;         
 inline constexpr std::size_t page_size_1g_k = 1ull * 1024ull * 1024ull * 1024ull; // 1 GB
 
 /**
+ *  @brief Whether a block of @p size_bytes is worth Huge Pages of @p page_bytes each.
+ *  @return True from two pages up, where rounding the tail up to a whole page wastes under a third.
+ */
+inline constexpr bool huge_pages_worth(std::size_t size_bytes, std::size_t page_bytes) noexcept {
+    return size_bytes >= 2u * page_bytes;
+}
+
+/**
  *  @brief Fetches the RAM page size in bytes.
  *  @return The size of a memory page in bytes, typically 4096 on most systems.
  *  @note On Linux, this is the system page size, which may differ from Huge Pages sizes.
@@ -1547,7 +1555,7 @@ struct machine_topology {
 
   private:
     /** Allocator that backs every heap array below. */
-    allocator_t allocator_ {};
+    [[no_unique_address]] allocator_t allocator_ {};
 
     /** Memory domains, one per NUMA node. */
     dynamic_array<memory_domain_t, memory_domains_allocator_t> memory_domains_;

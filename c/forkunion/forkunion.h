@@ -460,8 +460,8 @@ typedef enum fu_capabilities_t {
     /** Composite mask of every busy-wait waiter bit above, to enumerate the ones a machine offers
      *  in one intersection with @c fu_runtime_capabilities. */
     fu_capability_any_yield_k = fu_capability_x86_pause_k | fu_capability_x86_tpause_k | fu_capability_riscv64_pause_k |
-                                fu_capability_arm64_yield_k | fu_capability_arm64_wfet_k | fu_capability_riscv64_wrs_k |
-                                fu_capability_ppc64_yield_k | fu_capability_ppc64_pause_k,
+        fu_capability_arm64_yield_k | fu_capability_arm64_wfet_k | fu_capability_riscv64_wrs_k |
+        fu_capability_ppc64_yield_k | fu_capability_ppc64_pause_k,
 
     /**
      *  @brief Composite mask of every instruction-level bit: the waiters, cache hints and atomics
@@ -1408,6 +1408,10 @@ typedef size_t fu_generation_t;
  *  while (!status_is_final(context)) prepare_next_batch();
  *  @endcode
  *
+ *  Called on thread 0 of an exclusive pool, it forks like the blocking verbs above: the fork ends
+ *  before this returns and leaves the pool to the dispatch enclosing the slice, so its join returns
+ *  at once. A slice on any other thread is refused while a split dispatch holds the pool.
+ *
  *  @sa fu_pool_unsafe_join, fu_pool_for_threads for the blocking form.
  *
  *  @par Statuses:
@@ -1437,12 +1441,15 @@ fu_status_t fu_pool_is_complete(fu_pool_t pool, fu_generation_t generation, fu_b
  *  @param[in] generation Token from @c fu_pool_unsafe_for_threads.
  *
  *  The synchronization point for the non-blocking API: on return every contributor is done, their
- *  writes are visible, and the pool is ready for the next dispatch. @b Idempotent on a stale or
- *  already-joined generation.
+ *  writes are visible, and the pool is ready for the next dispatch.
  *
- *  On an @b exclusive pool it reads no token: it waits for whatever split dispatch runs. Thread 0
- *  may finish a whole call before its submitter stores the token, so a thread that learned of the
- *  call's end from the call itself joins with zero.
+ *  @b Exactly @b one thread joins each split dispatch, because the join frees the pool for the next
+ *  one. On an @b inclusive pool a stale or already-joined token returns at once.
+ *
+ *  On an @b exclusive pool it reads no token: it waits for whatever split dispatch runs, so a stale
+ *  or refused token is @b not a no-op there. Thread 0 may finish a whole call before its submitter
+ *  stores the token, so a thread that learned of the call's end from the call itself joins with
+ *  zero. Called on thread 0 itself, it returns at once: its own forks have ended.
  *
  *  @code{.c}
  *  fu_generation_t generation;

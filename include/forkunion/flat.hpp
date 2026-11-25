@@ -223,7 +223,7 @@ class flat_pool {
     /* Thread-pool-specific variables: */
 
     /** Allocator backing the pool's single worker-cells allocation. */
-    allocator_t allocator_ {};
+    [[no_unique_address]] allocator_t allocator_ {};
 
     /** One padded cell per thread: its @c std::thread and its claim cursor. */
     worker_cells_t workers_ {};
@@ -452,6 +452,8 @@ class flat_pool {
      *  Wakes without a syscall. Waiters with no monitor keep spinning on their hint.
      */
     void nap() noexcept {
+        assert(atomic_ref<thread_index_t>(threads_to_sync_).load(std::memory_order_relaxed) == 0 &&
+               "Pools change mood only between one thread's tasks, never beside a dispatch");
         mood_t const mood = atomic_ref<mood_t>(mood_).load(std::memory_order_relaxed);
         atomic_ref<mood_t>(mood_).store(mood_t::nap_k, std::memory_order_release);
         // ? Or the dispatch finds a nap and leaves the workers blocked
@@ -472,6 +474,8 @@ class flat_pool {
      *  operations to an underlying C++ engine, where latency is irrelevant.
      */
     void sleep(std::size_t const wake_up_periodicity_micros = 0) noexcept {
+        assert(atomic_ref<thread_index_t>(threads_to_sync_).load(std::memory_order_relaxed) == 0 &&
+               "Pools change mood only between one thread's tasks, never beside a dispatch");
         atomic_ref<std::size_t>(wake_up_periodicity_micros_)
             .store(wake_up_periodicity_micros, std::memory_order_relaxed);
         atomic_ref<mood_t>(mood_).store(os_waits_on_words_k ? mood_t::sleep_k : mood_t::nap_k,
@@ -549,7 +553,7 @@ class flat_pool {
         thread_index_t const threads = threads_count();
         assert(threads != 0 && "Thread pool not initialized");
         // Thread 0 runs code only inside a slice, still holding its own unit of the countdown
-        if (called_on_thread_zero_()) return fork_from_thread_zero_(fork);
+        if (called_on_thread_zero()) return fork_from_thread_zero_(fork);
 
         // The countdown is zero exactly when no contributor runs, so claiming it from zero admits
         // one dispatch, and its acquire carries the last generation's odd epoch to the wait below.
@@ -591,6 +595,10 @@ class flat_pool {
         assert((generation & 1u) == 1 && "Generation tokens are always odd");
         micro_yield_t micro_yield;
         if (caller_exclusivity() == caller_exclusive_k) {
+            assert((!called_on_thread_zero() ||
+                    atomic_ref<generation_t const>(dispatched_generation_).load(std::memory_order_relaxed) !=
+                        generation) &&
+                   "Thread 0 can't join the dispatch enclosing its own slice");
             // Thread 0's own forks read complete at once: they finish inside `unsafe_for_threads`
             epoch_index_t epoch;
             while (
@@ -620,10 +628,25 @@ class flat_pool {
             micro_yield(&epoch_, generation, static_cast<thread_index_t>(0), wait_uncapped_k);
     }
 
+    /** Whether the calling thread is worker 0 of a caller-exclusive pool, whose forks finish inside
+     *  the dispatch enclosing its slice; an inclusive pool's slot 0 is its caller. */
+    bool called_on_thread_zero() const noexcept {
+        return caller_exclusivity() == caller_exclusive_k && threads_count_ != 0 &&
+               workers_[0].worker.get_id() == std::this_thread::get_id();
+    }
+
     /** Blocks the calling thread until the currently broadcasted task finishes. */
     void unsafe_join() noexcept {
         epoch_index_t const current_epoch = atomic_ref<epoch_index_t>(epoch_).load(std::memory_order_acquire);
-        if (current_epoch & 1u) unsafe_join(static_cast<generation_t>(current_epoch)); // ? Even means idle
+        // Even means idle. An odd epoch may be a fork from thread 0, stepped past the dispatch
+        // enclosing it, whose own token reads complete at once, so an exclusive pool joins the
+        // dispatch its claimer recorded before publishing it.
+        if ((current_epoch & 1u) == 0) return;
+        // ? Thread 0's forks ended inside them, and the dispatch around its slice can't end first
+        if (called_on_thread_zero()) return;
+        if (caller_exclusivity() == caller_exclusive_k)
+            return unsafe_join(atomic_ref<generation_t>(dispatched_generation_).load(std::memory_order_acquire));
+        unsafe_join(static_cast<generation_t>(current_epoch));
     }
 
 #pragma endregion Advanced
@@ -682,8 +705,9 @@ class flat_pool {
         epoch_index_t previous_epoch;
         while ((previous_epoch = atomic_ref<epoch_index_t>(epoch_).load(std::memory_order_acquire)) & 1u)
             micro_yield(&epoch_, previous_epoch, static_cast<thread_index_t>(0), wait_uncapped_k);
+        // Released, so a joiner or poller reading another generation here sees this one's results
         atomic_ref<generation_t>(dispatched_generation_)
-            .store(static_cast<generation_t>(previous_epoch + 1), std::memory_order_relaxed);
+            .store(static_cast<generation_t>(previous_epoch + 1), std::memory_order_release);
         return step_epoch_and_wake_(static_cast<epoch_index_t>(previous_epoch + 1));
     }
 
@@ -702,7 +726,7 @@ class flat_pool {
      *  dispatch does. A fork from thread 0 leaves the generation enclosing it recorded. */
     bool completed_at_(generation_t generation, epoch_index_t epoch) const noexcept {
         return (epoch & 1u) == 0 ||
-               atomic_ref<generation_t const>(dispatched_generation_).load(std::memory_order_relaxed) != generation;
+               atomic_ref<generation_t const>(dispatched_generation_).load(std::memory_order_acquire) != generation;
     }
 
     /** Waits until only thread 0's own unit remains: every other slice of the fork has ended. */
@@ -728,13 +752,6 @@ class flat_pool {
         call_as_lambda_<fork_type_>(fork_state_, static_cast<thread_index_t>(0));
         wait_for_other_slices_();
         return generation;
-    }
-
-    /** Whether the calling thread is worker 0 of a caller-exclusive pool; an inclusive pool's
-     *  slot 0 is its caller. */
-    bool called_on_thread_zero_() const noexcept {
-        return caller_exclusivity() == caller_exclusive_k && threads_count_ != 0 &&
-               workers_[0].worker.get_id() == std::this_thread::get_id();
     }
 
     /** Clears the fork state and trampoline between dispatches. */

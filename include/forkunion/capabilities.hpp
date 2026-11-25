@@ -200,6 +200,21 @@ inline constexpr std::uint32_t x86_umwait_shallow_c01_k = 1;
  *  but ceding more of the shared core's pipeline resources to the SMT sibling meanwhile. */
 inline constexpr std::uint32_t x86_umwait_deeper_c02_k = 0;
 
+/** Nanoseconds a capped C0.1 wait sleeps before its caller re-checks the other line it guards. A
+ *  fork-join barrier resolves in tens of nanoseconds, so wake latency, not this deadline, decides
+ *  how fast it ends. */
+inline constexpr std::uint64_t x86_umwait_shallow_deadline_nanos_k = 1000;
+
+/** Nanoseconds a capped C0.2 wait sleeps: a quarter of the shallow one, so the ~100 ns of extra
+ *  wake latency C0.2 costs on a rare wake stays bounded while the SMT sibling has the pipeline. */
+inline constexpr std::uint64_t x86_umwait_deeper_deadline_nanos_k = 250;
+static_assert(1000 % x86_umwait_shallow_deadline_nanos_k == 0 && 1000 % x86_umwait_deeper_deadline_nanos_k == 0,
+              "Deadlines divide a microsecond, so their spans fold to shifts of the per-microsecond rate");
+
+/** A TSC deadline centuries away: the store that clears the monitor, or an interrupt, ends the wait
+ *  long before it. */
+inline constexpr std::uint64_t x86_umwait_uncapped_deadline_k = ~std::uint64_t {0};
+
 /** Arms this core's address-range monitor on the line holding @p watched_address. Where inline
  *  assembly is available the @c UMONITOR opcode is hand-encoded so no header is pulled in; MSVC has
  *  no inline assembly and calls the @c _umonitor intrinsic from <tt>\<immintrin.h\></tt> instead. */
@@ -292,9 +307,8 @@ struct x86_tpause_t {
     inline void operator()(watched_type_ const &watched, value_type_ const observed, thread_index_type_,
                            wait_capped_t = {}) const noexcept {
         if (!x86_arm_monitor(watched, observed)) return;
-        // A deadline one microsecond of TSC cycles ahead of now, in the shallow fast-waking state:
-        // a fork-join barrier resolves in tens of nanoseconds, so wake latency dominates the choice.
-        x86_umwait_until(x86_now_tsc() + x86_tsc_cycles_per_micro(), x86_umwait_shallow_c01_k);
+        std::uint64_t const span = x86_tsc_cycles_per_micro() / (1000 / x86_umwait_shallow_deadline_nanos_k);
+        x86_umwait_until(x86_now_tsc() + span, x86_umwait_shallow_c01_k);
     }
 
     /** Waits for the store with no effective cap, for a single-word loop. */
@@ -302,8 +316,7 @@ struct x86_tpause_t {
     inline void operator()(watched_type_ const &watched, value_type_ const observed, thread_index_type_,
                            wait_uncapped_t) const noexcept {
         if (!x86_arm_monitor(watched, observed)) return;
-        // A TSC deadline centuries away: the monitor-clearing store or an interrupt ends the wait first.
-        x86_umwait_until(~std::uint64_t {0}, x86_umwait_shallow_c01_k);
+        x86_umwait_until(x86_umwait_uncapped_deadline_k, x86_umwait_shallow_c01_k);
     }
 
     /** One uncapped monitored wait on @p watched while it reads @p observed. May return early, so
@@ -340,7 +353,8 @@ struct x86_tpause_saturated_t {
     inline void operator()(watched_type_ const &watched, value_type_ const observed, thread_index_type_,
                            wait_capped_t = {}) const noexcept {
         if (!x86_arm_monitor(watched, observed)) return;
-        x86_umwait_until(x86_now_tsc() + (x86_tsc_cycles_per_micro() >> 2), x86_umwait_deeper_c02_k);
+        std::uint64_t const span = x86_tsc_cycles_per_micro() / (1000 / x86_umwait_deeper_deadline_nanos_k);
+        x86_umwait_until(x86_now_tsc() + span, x86_umwait_deeper_c02_k);
     }
 
     /** Critical-chain wait: uncapped, but shallow - the waking store must land instantly. */
@@ -348,7 +362,7 @@ struct x86_tpause_saturated_t {
     inline void operator()(watched_type_ const &watched, value_type_ const observed, thread_index_type_,
                            wait_uncapped_t) const noexcept {
         if (!x86_arm_monitor(watched, observed)) return;
-        x86_umwait_until(~std::uint64_t {0}, x86_umwait_shallow_c01_k);
+        x86_umwait_until(x86_umwait_uncapped_deadline_k, x86_umwait_shallow_c01_k);
     }
 
     /** One uncapped monitored wait on @p watched while it reads @p observed. May return early, so

@@ -49,14 +49,16 @@
 #define sleep 3
 
 /** The fork values past every round a dispatcher publishes: a dispatch of @c forking_fork has
- *  thread 0 fork twice from its slice, the second fork's slice nesting a third, and one of
- *  @c forking_once has it fork once. */
+ *  thread 0 fork twice from its slice, the second fork's slice nesting a third, one of
+ *  @c forking_once has it fork once, and one of @c forking_then_joining has it fork once and then
+ *  join as @c thread_zero_joins says. */
 #define forking_fork (generations + 1)
 #define first_fork (generations + 2)
 #define second_fork (generations + 3)
 #define nested_fork (generations + 4)
 #define forking_once (generations + 5)
-#define fork_values (generations + 6)
+#define forking_then_joining (generations + 6)
+#define fork_values (generations + 7)
 
 /** Not a word but the kernel's queue of threads blocked on @c mood: a store to the word wakes a
  *  monitor, while only an explicit @c os_wake_all_on_word wakes a thread in this queue. */
@@ -125,6 +127,21 @@
 #ifndef completion_from_current_epoch
 #define completion_from_current_epoch true
 #endif
+#ifndef join_dispatched_generation
+#define join_dispatched_generation true
+#endif
+#ifndef dispatched_order
+#define dispatched_order order_acq_rel // the store releases, the loads acquire
+#endif
+#ifndef join_returns_on_thread_zero
+#define join_returns_on_thread_zero true
+#endif
+#ifndef shim_keeps_slot_on_thread_zero
+#define shim_keeps_slot_on_thread_zero true // the shim's join on thread 0 returns before the clear
+#endif
+#ifndef thread_zero_joins
+#define thread_zero_joins 0 // from its slice, past a fork: 0 never, 1 by the pool's join, 2 by the shim's
+#endif
 
 #define stepped(value) (((value) + 1) % epoch_modulus)
 #define round_of(generation) (((generation) + 1) / 2)
@@ -187,6 +204,10 @@ inline contribute(t, generation, by_worker, completion, from_current, seen_fork,
     if
     :: (t) == 0 && seen_fork == forking_fork -> forks_from_thread_zero(t, fork_generation, observed)
     :: (t) == 0 && seen_fork == forking_once -> fork_once_from_thread_zero(t, fork_generation, observed)
+    :: (t) == 0 && seen_fork == forking_then_joining ->
+        // Past its fork, the scratch below holds nothing the count-down reads
+        fork_once_from_thread_zero(t, fork_generation, observed);
+        join_from_thread_zero(t, fork_generation, seen_callback, observed, seen_fork, before)
     :: else
     fi;
     count_down(t, generation, completion, from_current, before, observed)
@@ -304,7 +325,7 @@ inline publish_claimed(t, generation, round, contributing, observed) {
     :: else -> load(t, epoch, order_acquire, observed)
     fi;
     generation = stepped(observed);
-    store(t, dispatched_generation, order_relaxed, generation);
+    store(t, dispatched_generation, dispatched_order, generation);
     step_epoch_and_wake(t, generation, dispatch_order, round, contributing, observed)
 }
 
@@ -374,14 +395,45 @@ inline c_dispatch(t, round, generation, observed, exchanged) {
     fi
 }
 
-/** An empty slot or another generation's token returns at once, else the pool's join and
- *  then the clear, released last, as @c fu_pool_unsafe_join in <tt>src/forkunion.cpp</tt> does,
- *  over its scratch. */
+/** An empty slot, read with an acquire, or another generation's token returns at once, else the
+ *  pool's join and then the clear, released last, as @c fu_pool_unsafe_join in
+ *  <tt>src/forkunion.cpp</tt> does, over its scratch. */
 inline c_join(t, joined, seen_epoch, seen_fork, seen_callback, before, observed) {
-    load(t, current_callback, order_relaxed, seen_callback);
+    load(t, current_callback, order_acquire, seen_callback);
     if
     :: seen_callback != 0 && (!generation_check || (joined) == current_generation) ->
         join(t, joined, seen_epoch, seen_fork, seen_callback, before, observed);
+        store(t, current_callback, order_release, 0)
+    :: else
+    fi
+}
+
+/** The join of whatever dispatch runs, without a token: an odd epoch names the generation to wait
+ *  for, the recorded @c dispatched_generation on a caller-exclusive pool, else the epoch itself,
+ *  while thread 0, which only a caller-exclusive pool has here, returns at once unless
+ *  @c join_returns_on_thread_zero is off, as @c flat_pool::unsafe_join without a token in
+ *  <tt>flat.hpp</tt>, over the caller's scratch. */
+inline join_running(t, joined, observed, seen_dispatched, complete) {
+    load(t, epoch, order_acquire, observed);
+    if
+    :: (observed % 2) == 1 && !((t) == 0 && join_returns_on_thread_zero) ->
+        if
+        :: join_dispatched_generation -> load(t, dispatched_generation, dispatched_order, joined)
+        :: else -> joined = observed
+        fi;
+        await_token(t, joined, observed, seen_dispatched, complete)
+    :: else
+    fi
+}
+
+/** An empty slot, read with an acquire, returns at once, as does thread 0 unless
+ *  @c shim_keeps_slot_on_thread_zero is off; else the token-less join of a caller-exclusive pool,
+ *  then the clear, released last, as @c fu_pool_unsafe_join does in <tt>src/forkunion.cpp</tt>. */
+inline c_join_exclusive(t, joined, seen_callback, observed, seen_dispatched, complete) {
+    load(t, current_callback, order_acquire, seen_callback);
+    if
+    :: seen_callback != 0 && !((t) == 0 && shim_keeps_slot_on_thread_zero) ->
+        join_running(t, joined, observed, seen_dispatched, complete);
         store(t, current_callback, order_release, 0)
     :: else
     fi
@@ -461,11 +513,20 @@ inline fork_once_from_thread_zero(t, fork_generation, observed) {
     forking = false
 }
 
+/** Thread 0's token-less join from its slice, past a fork: the pool's, or the shim's, which then
+ *  clears the slot, as @c thread_zero_joins says. */
+inline join_from_thread_zero(t, joined, seen_callback, observed, seen_dispatched, complete) {
+    if
+    :: thread_zero_joins == 2 -> c_join_exclusive(t, joined, seen_callback, observed, seen_dispatched, complete)
+    :: else -> join_running(t, joined, observed, seen_dispatched, complete)
+    fi
+}
+
 /** Whether @p generation ended by the time the pool showed the epoch read into @p observed, into
  *  @p complete, over the caller's @p seen_dispatched: nothing runs, or another dispatch does. This
  *  is @c flat_pool::completed_at_ in <tt>flat.hpp</tt>. */
 inline completed_at(t, generation, observed, seen_dispatched, complete) {
-    load(t, dispatched_generation, order_relaxed, seen_dispatched);
+    load(t, dispatched_generation, dispatched_order, seen_dispatched);
     complete = (observed % 2) == 0 || seen_dispatched != (generation)
 }
 

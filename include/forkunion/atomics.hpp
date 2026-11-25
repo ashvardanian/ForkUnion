@@ -448,18 +448,21 @@ struct standard_atomic_ref {
     bool fetch_test_and_set_bit(unsigned bit, std::memory_order order = std::memory_order_seq_cst) const noexcept
         requires an_atomic_integer<value_type_>
     {
+        assert(bit < std::numeric_limits<word_t>::digits && "A bit index past the word reaches its neighbour");
         word_t const mask = static_cast<word_t>(word_t {1} << bit);
         return (std::bit_cast<word_t>(fetch_or(std::bit_cast<value_type_>(mask), order)) >> bit) & 1;
     }
     bool fetch_test_and_reset_bit(unsigned bit, std::memory_order order = std::memory_order_seq_cst) const noexcept
         requires an_atomic_integer<value_type_>
     {
+        assert(bit < std::numeric_limits<word_t>::digits && "A bit index past the word reaches its neighbour");
         word_t const mask = static_cast<word_t>(~(word_t {1} << bit));
         return (std::bit_cast<word_t>(fetch_and(std::bit_cast<value_type_>(mask), order)) >> bit) & 1;
     }
     bool fetch_test_and_flip_bit(unsigned bit, std::memory_order order = std::memory_order_seq_cst) const noexcept
         requires an_atomic_integer<value_type_>
     {
+        assert(bit < std::numeric_limits<word_t>::digits && "A bit index past the word reaches its neighbour");
         word_t const mask = static_cast<word_t>(word_t {1} << bit);
         return (std::bit_cast<word_t>(fetch_xor(std::bit_cast<value_type_>(mask), order)) >> bit) & 1;
     }
@@ -683,6 +686,7 @@ struct x86_atomic_ref {
     bool fetch_test_and_set_bit(unsigned bit, std::memory_order order = std::memory_order_seq_cst) const noexcept
         requires an_atomic_integer<value_type_>
     {
+        assert(bit < std::numeric_limits<word_t>::digits && "A bit index past the word reaches its neighbour");
         if constexpr (sizeof(value_type_) == 4) return x86_lock_bts_u32(reinterpret_cast<word_t *>(word_), bit);
         else if constexpr (sizeof(value_type_) == 8) return x86_lock_bts_u64(reinterpret_cast<word_t *>(word_), bit);
         else return weaker_().fetch_test_and_set_bit(bit, order);
@@ -690,6 +694,7 @@ struct x86_atomic_ref {
     bool fetch_test_and_reset_bit(unsigned bit, std::memory_order order = std::memory_order_seq_cst) const noexcept
         requires an_atomic_integer<value_type_>
     {
+        assert(bit < std::numeric_limits<word_t>::digits && "A bit index past the word reaches its neighbour");
         if constexpr (sizeof(value_type_) == 4) return x86_lock_btr_u32(reinterpret_cast<word_t *>(word_), bit);
         else if constexpr (sizeof(value_type_) == 8) return x86_lock_btr_u64(reinterpret_cast<word_t *>(word_), bit);
         else return weaker_().fetch_test_and_reset_bit(bit, order);
@@ -697,6 +702,7 @@ struct x86_atomic_ref {
     bool fetch_test_and_flip_bit(unsigned bit, std::memory_order order = std::memory_order_seq_cst) const noexcept
         requires an_atomic_integer<value_type_>
     {
+        assert(bit < std::numeric_limits<word_t>::digits && "A bit index past the word reaches its neighbour");
         if constexpr (sizeof(value_type_) == 4) return x86_lock_btc_u32(reinterpret_cast<word_t *>(word_), bit);
         else if constexpr (sizeof(value_type_) == 8) return x86_lock_btc_u64(reinterpret_cast<word_t *>(word_), bit);
         else return weaker_().fetch_test_and_flip_bit(bit, order);

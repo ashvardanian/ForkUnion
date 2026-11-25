@@ -61,6 +61,12 @@
 #ifndef other_slices_order
 #define other_slices_order order_acquire
 #endif
+#ifndef dispatched_order
+#define dispatched_order order_acq_rel // the store releases, the loads acquire
+#endif
+#ifndef join_dispatched_generation
+#define join_dispatched_generation true
+#endif
 
 byte workers_exited;
 bool terminated;                 // the ghost mood the capped waits notice: die was stored
@@ -136,7 +142,7 @@ inline publish_colocation(t, colocation, generation, observed) {
        fi
     od;
     generation = observed + 1;
-    store(t, dispatched_generation(colocation), order_relaxed, generation);
+    store(t, dispatched_generation(colocation), dispatched_order, generation);
     atomic {
         store(t, epoch(colocation), order_release, generation);
         if
@@ -349,7 +355,7 @@ inline end_hold(t, observed) {
 /** Whether @p generation ended on one colocation by the time it showed the epoch read into
  *  @p observed, into @p complete: @c colocated_pool::completed_at_ in <tt>distributed.hpp</tt>. */
 inline completed_at(t, colocation, generation, observed, seen_dispatched, complete) {
-    load(t, dispatched_generation(colocation), order_relaxed, seen_dispatched);
+    load(t, dispatched_generation(colocation), dispatched_order, seen_dispatched);
     complete = (observed % 2) == 0 || seen_dispatched != (generation)
 }
 
@@ -364,6 +370,23 @@ inline await_token(t, colocation, generation, observed, seen_dispatched, complet
        :: else -> wait_on(t, epoch(colocation), observed, false)
        fi
     od
+}
+
+/** The join of whatever dispatch runs on one colocation, without a token: an odd epoch names the
+ *  colocation's recorded @c dispatched_generation to wait for, else the epoch itself without
+ *  @c join_dispatched_generation, as @c colocated_pool::unsafe_join without a token in
+ *  <tt>distributed.hpp</tt> does on a caller-exclusive pool, over the caller's scratch. */
+inline join_running(t, colocation, joined, observed, seen_dispatched, complete) {
+    load(t, epoch(colocation), order_acquire, observed);
+    if
+    :: (observed % 2) == 1 ->
+        if
+        :: join_dispatched_generation -> load(t, dispatched_generation(colocation), dispatched_order, joined)
+        :: else -> joined = observed
+        fi;
+        await_token(t, colocation, joined, observed, seen_dispatched, complete)
+    :: else
+    fi
 }
 
 /** What a dispatcher whose token reads complete sees: both workers' results of @p generation or
