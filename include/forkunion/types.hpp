@@ -3,7 +3,8 @@
  *  @author Ash Vardanian
  *  @date May 28, 2025
  *  @brief Vocabulary and utilities: task ranges, padded buffers, index splitting, claim cursors.
- *  @note Included by <tt>\<forkunion.hpp\></tt>; not meant to be included on its own.
+ *  @note Included by <tt>\<forkunion.hpp\></tt>, and alone by the SDK's
+ *      <tt>\<forkunion/forkunion.hpp\></tt>.
  */
 #pragma once
 #if defined(_MSC_VER)

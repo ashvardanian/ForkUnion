@@ -89,23 +89,30 @@ set(forkunion_optional_macros_
     FORKUNION_WITH_PLACE_HUGE_PAGES_ON_DOMAIN
 )
 
-# Header-only interface library
+# The C ABI alone: `c/forkunion/forkunion.h`, which every other target reaches through this one.
 include(GNUInstallDirs)
+add_library(forkunion_abi INTERFACE)
+target_include_directories(
+    forkunion_abi INTERFACE $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/c>
+                            $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+)
+# MSVC reads BOM-less UTF-8 in the system code page, so consumers of these Unicode-commented headers need `/utf-8`.
+target_compile_options(
+    forkunion_abi INTERFACE "$<$<OR:$<COMPILE_LANG_AND_ID:C,MSVC>,$<COMPILE_LANG_AND_ID:CXX,MSVC>>:/utf-8>"
+)
+
+# Header-only interface library: `include/`, whose vocabulary mirrors the C ABI's enumerators.
 add_library(forkunion_header INTERFACE)
 target_include_directories(
-    forkunion_header
-    INTERFACE $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/c> $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
-              $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
+    forkunion_header INTERFACE $<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>
+                               $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 )
+target_link_libraries(forkunion_header INTERFACE forkunion_abi)
 
 # C++20 is the floor consumers must clear, not a ceiling: `cxx_std_20` raises a consumer below it and leaves one at 23
 # alone. No `CXX_STANDARD` property here - it governs only a target's own compilation, and an INTERFACE library has
 # none, so it would be a no-op that reads like a cap.
 target_compile_features(forkunion_header INTERFACE cxx_std_20)
-# MSVC reads BOM-less UTF-8 in the system code page, so consumers of these Unicode-commented headers need `/utf-8`.
-target_compile_options(
-    forkunion_header INTERFACE "$<$<OR:$<COMPILE_LANG_AND_ID:C,MSVC>,$<COMPILE_LANG_AND_ID:CXX,MSVC>>:/utf-8>"
-)
 
 include(cmake/forkunion_platform.cmake)
 
@@ -147,20 +154,23 @@ endif ()
 
 # What a consumer picks between, spelled as what they get:
 #
-# forkunion::header - the C++ core alone. Capabilities are baked in by the `FORKUNION_WITH_*` macros, and each
-# `FORKUNION_TARGET_<CAPABILITY>` reads what the compilation target promises, so `preferred_yield_t` is as capable as
-# the target the consumer compiled for. forkunion::static - the C ABI, dispatching on `fu_runtime_capabilities()`,
-# linked into the consumer's binary. forkunion::shared - the same C ABI, one copy per process rather than one per
-# consumer.
+# forkunion::abi - the C header alone, with nothing to link. forkunion::cpp - the C++ SDK in `cpp/`, `fu::pool_t` over
+# the C ABI, with the archive. forkunion::header - the C++ core alone. Capabilities are baked in by the
+# `FORKUNION_WITH_*` macros, and each `FORKUNION_TARGET_<CAPABILITY>` reads what the compilation target promises, so
+# `preferred_yield_t` is as capable as the target the consumer compiled for. forkunion::static - the C ABI, dispatching
+# on `fu_runtime_capabilities()`, linked into the consumer's binary. forkunion::shared - the same C ABI, one copy per
+# process rather than one per consumer.
 #
 # The `static`/`shared` split is linkage, not dispatch: both run the same runtime-dispatched TU above, and a process
 # that links two static copies gets two pools and two topologies. `EXPORT_NAME` carries these spellings into the
 # installed package, while the raw target names stay prefixed - they are global, and `static` alone would not be.
+set_target_properties(forkunion_abi PROPERTIES EXPORT_NAME abi)
 set_target_properties(forkunion_header PROPERTIES EXPORT_NAME header)
 set_target_properties(forkunion_static PROPERTIES EXPORT_NAME static)
 
 # Mirror the exported spellings in-tree, so `add_subdirectory` and `find_package` consumers write the same line - and so
 # a typo fails to configure instead of quietly becoming a `-lforkunion` system lookup.
+add_library(forkunion::abi ALIAS forkunion_abi)
 add_library(forkunion::header ALIAS forkunion_header)
 add_library(forkunion::static ALIAS forkunion_static)
 
@@ -196,10 +206,10 @@ target_compile_options(
               /guard:cf>
 )
 
-# Both libraries re-use the public interface of the header-only target, and take every rung the toolchain builds;
-# `fu_runtime_capabilities()` admits them one at a time inside `src/forkunion.cpp`.
+# Both libraries answer the C ABI and re-use the public interface of the header-only target, and take every rung the
+# toolchain builds; `fu_runtime_capabilities()` admits them one at a time inside `src/forkunion.cpp`.
 foreach (library_ ${forkunion_libraries_})
-    target_link_libraries(${library_} PUBLIC forkunion_header)
+    target_link_libraries(${library_} PUBLIC forkunion_abi forkunion_header)
     target_link_libraries(
         ${library_} PRIVATE $<BUILD_INTERFACE:forkunion_cpu_capabilities_compiled>
                             $<BUILD_INTERFACE:forkunion_warnings> $<BUILD_INTERFACE:forkunion_hardening_>
@@ -224,6 +234,8 @@ if (TARGET forkunion_shared)
         $<$<CXX_COMPILER_ID:MSVC>:/DYNAMICBASE /NXCOMPAT /guard:cf>
     )
 endif ()
+
+add_subdirectory(cpp)
 
 # Static analysis tools
 find_program(FORKUNION_CPPCHECK_EXECUTABLE cppcheck)

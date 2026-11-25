@@ -9,11 +9,14 @@ option(FORKUNION_INSTALL "Install ForkUnion's headers, libraries, and CMake pack
 
 if (FORKUNION_INSTALL)
     include(GNUInstallDirs)
+    # The three trees merge under one prefix: `c/` and `cpp/` add `forkunion/forkunion.h` and `forkunion/forkunion.hpp`
+    # beside the native `forkunion/*.hpp`, whose names neither repeats.
     install(DIRECTORY c/ include/ DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
+    install(DIRECTORY cpp/forkunion DESTINATION ${CMAKE_INSTALL_INCLUDEDIR})
 
     # No `INCLUDES DESTINATION` here: `target_include_directories` above already declares the same
     # `$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>`, and naming it twice exports the path twice.
-    install(TARGETS forkunion_header EXPORT forkunionTargets)
+    install(TARGETS forkunion_abi forkunion_cpp forkunion_header EXPORT forkunionTargets)
     install(
         TARGETS ${forkunion_libraries_}
         EXPORT forkunionTargets # same export set

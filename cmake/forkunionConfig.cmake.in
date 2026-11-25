@@ -8,8 +8,8 @@ find_dependency(Threads)
 
 include("${CMAKE_CURRENT_LIST_DIR}/forkunionTargets.cmake")
 
-# The export defines `forkunion::header`, `forkunion::static`, and `forkunion::shared`. Add the plain
-# spellings too, so a consumer can write either:
+# The export defines `forkunion::abi`, `forkunion::cpp`, `forkunion::header`, `forkunion::static`, and
+# `forkunion::shared`. Add the plain spellings too, so a consumer can write either:
 # ~~~
 # target_link_libraries(my_executable PRIVATE forkunion_header)
 # target_link_libraries(my_executable PRIVATE forkunion::header)
@@ -22,7 +22,7 @@ include("${CMAKE_CURRENT_LIST_DIR}/forkunionTargets.cmake")
 # CMake 3.18, and this file runs under the *consumer's* CMake, not ours. Below that, the namespaced
 # spelling still works; only this convenience is skipped, which beats failing the `find_package`.
 if (NOT CMAKE_VERSION VERSION_LESS 3.18)
-    foreach (forkunion_flavor_ header static shared)
+    foreach (forkunion_flavor_ abi cpp header static shared)
         if (NOT TARGET forkunion_${forkunion_flavor_})
             add_library(forkunion_${forkunion_flavor_} ALIAS forkunion::${forkunion_flavor_})
         endif ()
@@ -30,9 +30,9 @@ if (NOT CMAKE_VERSION VERSION_LESS 3.18)
     unset(forkunion_flavor_)
 endif ()
 
-# The three flavors as components. `check_required_components` reads these, so leaving them unset would
+# The five flavors as components. `check_required_components` reads these, so leaving them unset would
 # fail a correct `COMPONENTS static` too.
-foreach (forkunion_flavor_ header static shared)
+foreach (forkunion_flavor_ abi cpp header static shared)
     if (TARGET forkunion::${forkunion_flavor_})
         set(forkunion_${forkunion_flavor_}_FOUND TRUE)
     endif ()
