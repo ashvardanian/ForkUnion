@@ -2140,9 +2140,9 @@ template <>
 struct std::numeric_limits<wrapped_i32_t> : std::numeric_limits<std::int32_t> {};
 
 /*  The references admit a scalar by its limits alone, never by its spelling. */
-static_assert(fu::atomic_integer<wrapped_i32_t> && !fu::atomic_float<wrapped_i32_t>);
-static_assert(fu::atomic_float<wrapped_f32_t> && !fu::atomic_integer<wrapped_f32_t>);
-static_assert(!fu::atomic_scalar<wrapped_e4m3_t> && !fu::atomic_integer<bool>);
+static_assert(fu::an_atomic_integer<wrapped_i32_t> && !fu::an_atomic_float<wrapped_i32_t>);
+static_assert(fu::an_atomic_float<wrapped_f32_t> && !fu::an_atomic_integer<wrapped_f32_t>);
+static_assert(!fu::an_atomic_scalar<wrapped_e4m3_t> && !fu::an_atomic_integer<bool>);
 
 /** An integer wrapper takes the instructions of the word it wraps, the signed ones included. */
 template <template <typename> class atomic_ref_>

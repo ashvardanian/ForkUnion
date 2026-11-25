@@ -396,7 +396,7 @@ class flat_pool {
      *  @note Even in the @c caller_exclusive_k mode, can be called from just one thread!
      *  @sa For advanced resource management, consider @c unsafe_for_threads and @c unsafe_join.
      */
-    template <is_thread_callback<index_t> fork_type_>
+    template <a_thread_callback<index_t> fork_type_>
     broadcast_join<flat_pool, fork_type_> for_threads(fork_type_ &&fork) noexcept {
         return {*this, std::forward<fork_type_>(fork)};
     }
@@ -490,7 +490,7 @@ class flat_pool {
      *  @param[in] n The total length of the range to split between threads.
      *  @param[in] fork The callback, receiving a @b tasks_range_t and a @b thread_in_domain_t.
      */
-    template <is_slice_callback<index_t> fork_type_ = dummy_lambda_t>
+    template <a_slice_callback<index_t> fork_type_ = dummy_lambda_t>
     broadcast_join<flat_pool, invoke_for_slices<fork_type_, index_t>> //
     for_slices(index_t const n, fork_type_ &&fork) noexcept {
 
@@ -508,7 +508,7 @@ class flat_pool {
      *  @sa for_n_dynamic for a more dynamic workload.
      *  @sa for_slices if you prefer to receive workload slices over individual indices.
      */
-    template <is_task_callback<index_t> fork_type_ = dummy_lambda_t>
+    template <a_task_callback<index_t> fork_type_ = dummy_lambda_t>
     broadcast_join<flat_pool, invoke_for_n<fork_type_, index_t>> //
     for_n(index_t const n, fork_type_ &&fork) noexcept {
 
@@ -521,7 +521,7 @@ class flat_pool {
      *  @param[in] fork The callback object, receiving a task index and a @b thread_in_domain_t.
      *  @sa for_n for a more "balanced" evenly-splittable workload.
      */
-    template <is_task_callback<index_t> fork_type_ = dummy_lambda_t>
+    template <a_task_callback<index_t> fork_type_ = dummy_lambda_t>
     broadcast_join<flat_pool, invoke_for_n_dynamic<flat_pool, fork_type_, index_t>> //
     for_n_dynamic(index_t const n, fork_type_ &&fork) noexcept {
 
@@ -543,7 +543,7 @@ class flat_pool {
      *  waits for every other slice of the enclosing one, runs on all threads, and returns complete,
      *  so its join does nothing. A slice on any other thread still has its fork refused.
      */
-    template <is_thread_callback<index_t> fork_type_>
+    template <a_thread_callback<index_t> fork_type_>
     generation_t unsafe_for_threads(fork_type_ &fork) noexcept {
 
         thread_index_t const threads = threads_count();
@@ -836,8 +836,8 @@ struct broadcasted_noop_t {
 
 /** A pool the high-level APIs accept: it counts threads and broadcasts a fork however passed. */
 template <typename pool_type_>
-concept is_pool = requires(pool_type_ &pool, pool_type_ const &const_pool, broadcasted_noop_t &noop,
-                           broadcasted_noop_t const &const_noop) {
+concept a_pool = requires(pool_type_ &pool, pool_type_ const &const_pool, broadcasted_noop_t &noop,
+                          broadcasted_noop_t const &const_noop) {
     { const_pool.threads_count() } -> std::unsigned_integral;
     pool.for_threads(broadcasted_noop_t {});
     pool.for_threads(const_noop);
@@ -846,8 +846,8 @@ concept is_pool = requires(pool_type_ &pool, pool_type_ const &const_pool, broad
 
 /** A pool that also splits a broadcast into a launch and a join, keyed by a generation. */
 template <typename pool_type_>
-concept is_unsafe_pool = is_pool<pool_type_> && requires(pool_type_ &pool, broadcasted_noop_t &noop,
-                                                         typename pool_type_::generation_t generation) {
+concept an_unsafe_pool = a_pool<pool_type_> && requires(pool_type_ &pool, broadcasted_noop_t &noop,
+                                                        typename pool_type_::generation_t generation) {
     { pool.unsafe_for_threads(noop) } -> std::same_as<typename pool_type_::generation_t>;
     { pool.unsafe_join() } -> std::same_as<void>;
     { pool.unsafe_join(generation) } -> std::same_as<void>;

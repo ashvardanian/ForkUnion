@@ -80,22 +80,22 @@ namespace forkunion {
 /** A word the instructions move: trivially copyable, one of the four widths, and described by a
  *  @c std::numeric_limits specialization, built-ins and wrappers alike. */
 template <typename value_type_>
-concept atomic_scalar =
+concept an_atomic_scalar =
     std::numeric_limits<value_type_>::is_specialized && std::is_trivially_copyable_v<value_type_> &&
     (sizeof(value_type_) == 1 || sizeof(value_type_) == 2 || sizeof(value_type_) == 4 || sizeof(value_type_) == 8);
 
 /** The words arithmetic read-modify-writes apply to: integers other than @c bool, as the standard's
  *  integral @c atomic_ref specialization draws the line, and wrappers whose limits say integer. */
 template <typename value_type_>
-concept atomic_integer =
-    atomic_scalar<value_type_> && std::numeric_limits<value_type_>::is_integer && !std::same_as<value_type_, bool>;
+concept an_atomic_integer =
+    an_atomic_scalar<value_type_> && std::numeric_limits<value_type_>::is_integer && !std::same_as<value_type_, bool>;
 
 /** The floats the extremal read-modify-writes also apply to, where a NaN on either side leaves the
  *  winner unspecified: IEC 559 words of 32 or 64 bits, such as @c float, @c double and NumKong's
  *  @c f32_t and @c f64_t. */
 template <typename value_type_>
-concept atomic_float = atomic_scalar<value_type_> && std::numeric_limits<value_type_>::is_iec559 &&
-                       (sizeof(value_type_) == 4 || sizeof(value_type_) == 8);
+concept an_atomic_float = an_atomic_scalar<value_type_> && std::numeric_limits<value_type_>::is_iec559 &&
+                          (sizeof(value_type_) == 4 || sizeof(value_type_) == 8);
 
 /** The unsigned word a value of one width travels through the instructions as. */
 template <typename value_type_>
@@ -131,7 +131,7 @@ constexpr std::memory_order acquiring(std::memory_order order) noexcept {
 /** A reference spelling the verbs past the standard's - every reference in this header does,
  *  @c std::atomic_ref does not - so code holding either posts through the functions below. */
 template <typename reference_type_, typename value_type_>
-concept extended_atomic_ref = requires(reference_type_ reference, value_type_ value) {
+concept an_extended_atomic_ref = requires(reference_type_ reference, value_type_ value) {
     reference.store_add(value, std::memory_order_relaxed);
     reference.store_sub(value, std::memory_order_relaxed);
     reference.set_bits(value, std::memory_order_relaxed);
@@ -151,27 +151,27 @@ concept extended_atomic_ref = requires(reference_type_ reference, value_type_ va
  *  one, the standard's returning form with the result discarded otherwise. */
 template <typename reference_type_, typename value_type_>
 void atomic_add(reference_type_ reference, value_type_ operand, std::memory_order order) noexcept {
-    if constexpr (extended_atomic_ref<reference_type_, value_type_>) reference.store_add(operand, order);
+    if constexpr (an_extended_atomic_ref<reference_type_, value_type_>) reference.store_add(operand, order);
     else reference.fetch_add(operand, order);
 }
 template <typename reference_type_, typename value_type_>
 void atomic_sub(reference_type_ reference, value_type_ operand, std::memory_order order) noexcept {
-    if constexpr (extended_atomic_ref<reference_type_, value_type_>) reference.store_sub(operand, order);
+    if constexpr (an_extended_atomic_ref<reference_type_, value_type_>) reference.store_sub(operand, order);
     else reference.fetch_sub(operand, order);
 }
 template <typename reference_type_, typename value_type_>
 void atomic_set_bits(reference_type_ reference, value_type_ bits, std::memory_order order) noexcept {
-    if constexpr (extended_atomic_ref<reference_type_, value_type_>) reference.set_bits(bits, order);
+    if constexpr (an_extended_atomic_ref<reference_type_, value_type_>) reference.set_bits(bits, order);
     else reference.fetch_or(bits, order);
 }
 template <typename reference_type_, typename value_type_>
 void atomic_clear_bits(reference_type_ reference, value_type_ bits, std::memory_order order) noexcept {
-    if constexpr (extended_atomic_ref<reference_type_, value_type_>) reference.clear_bits(bits, order);
+    if constexpr (an_extended_atomic_ref<reference_type_, value_type_>) reference.clear_bits(bits, order);
     else reference.fetch_and(static_cast<value_type_>(~bits), order);
 }
 template <typename reference_type_, typename value_type_>
 void atomic_flip_bits(reference_type_ reference, value_type_ bits, std::memory_order order) noexcept {
-    if constexpr (extended_atomic_ref<reference_type_, value_type_>) reference.flip_bits(bits, order);
+    if constexpr (an_extended_atomic_ref<reference_type_, value_type_>) reference.flip_bits(bits, order);
     else reference.fetch_xor(bits, order);
 }
 
@@ -182,19 +182,21 @@ template <typename reference_type_>
 bool atomic_fetch_test_and_set_bit(reference_type_ reference, unsigned bit, std::memory_order order) noexcept {
     // The type the load returns: the one spelling `std::atomic_ref` and these references share
     using value_t = std::remove_cv_t<decltype(reference.load(std::memory_order_relaxed))>;
-    if constexpr (extended_atomic_ref<reference_type_, value_t>) return reference.fetch_test_and_set_bit(bit, order);
+    if constexpr (an_extended_atomic_ref<reference_type_, value_t>) return reference.fetch_test_and_set_bit(bit, order);
     else return (reference.fetch_or(static_cast<value_t>(value_t {1} << bit), order) >> bit) & 1;
 }
 template <typename reference_type_>
 bool atomic_fetch_test_and_reset_bit(reference_type_ reference, unsigned bit, std::memory_order order) noexcept {
     using value_t = std::remove_cv_t<decltype(reference.load(std::memory_order_relaxed))>;
-    if constexpr (extended_atomic_ref<reference_type_, value_t>) return reference.fetch_test_and_reset_bit(bit, order);
+    if constexpr (an_extended_atomic_ref<reference_type_, value_t>)
+        return reference.fetch_test_and_reset_bit(bit, order);
     else return (reference.fetch_and(static_cast<value_t>(~(value_t {1} << bit)), order) >> bit) & 1;
 }
 template <typename reference_type_>
 bool atomic_fetch_test_and_flip_bit(reference_type_ reference, unsigned bit, std::memory_order order) noexcept {
     using value_t = std::remove_cv_t<decltype(reference.load(std::memory_order_relaxed))>;
-    if constexpr (extended_atomic_ref<reference_type_, value_t>) return reference.fetch_test_and_flip_bit(bit, order);
+    if constexpr (an_extended_atomic_ref<reference_type_, value_t>)
+        return reference.fetch_test_and_flip_bit(bit, order);
     else return (reference.fetch_xor(static_cast<value_t>(value_t {1} << bit), order) >> bit) & 1;
 }
 
@@ -243,7 +245,7 @@ constexpr bool fetch_add_if_at_least_bound(value_type_ operand, value_type_ floo
 template <typename reference_type_, typename value_type_>
 value_type_ atomic_fetch_add_if_at_most(reference_type_ reference, value_type_ operand, value_type_ limit,
                                         std::memory_order order) noexcept {
-    if constexpr (extended_atomic_ref<reference_type_, value_type_>)
+    if constexpr (an_extended_atomic_ref<reference_type_, value_type_>)
         return reference.fetch_add_if_at_most(operand, limit, order);
     else {
         value_type_ observed = reference.load(std::memory_order_acquire);
@@ -255,7 +257,7 @@ value_type_ atomic_fetch_add_if_at_most(reference_type_ reference, value_type_ o
 template <typename reference_type_, typename value_type_>
 value_type_ atomic_fetch_add_if_at_least(reference_type_ reference, value_type_ operand, value_type_ floor,
                                          std::memory_order order) noexcept {
-    if constexpr (extended_atomic_ref<reference_type_, value_type_>)
+    if constexpr (an_extended_atomic_ref<reference_type_, value_type_>)
         return reference.fetch_add_if_at_least(operand, floor, order);
     else {
         value_type_ bound;
@@ -270,7 +272,7 @@ value_type_ atomic_fetch_add_if_at_least(reference_type_ reference, value_type_ 
 template <typename reference_type_, typename value_type_>
 value_type_ atomic_fetch_sub_if_at_least(reference_type_ reference, value_type_ operand, value_type_ floor,
                                          std::memory_order order) noexcept {
-    if constexpr (extended_atomic_ref<reference_type_, value_type_>)
+    if constexpr (an_extended_atomic_ref<reference_type_, value_type_>)
         return reference.fetch_sub_if_at_least(operand, floor, order);
     else {
         value_type_ observed = reference.load(std::memory_order_acquire);
@@ -357,7 +359,7 @@ struct standard_atomic_ref {
 
     /** C++26's @c fetch_max: the value held before, whether or not the operand replaced it. */
     value_type_ fetch_max(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_> || atomic_float<value_type_>
+        requires an_atomic_integer<value_type_> || an_atomic_float<value_type_>
     {
         std::atomic_ref<value_type_> const reference = reference_();
         value_type_ observed = reference.load(std::memory_order_acquire);
@@ -366,7 +368,7 @@ struct standard_atomic_ref {
         return observed;
     }
     value_type_ fetch_min(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_> || atomic_float<value_type_>
+        requires an_atomic_integer<value_type_> || an_atomic_float<value_type_>
     {
         std::atomic_ref<value_type_> const reference = reference_();
         value_type_ observed = reference.load(std::memory_order_acquire);
@@ -382,7 +384,7 @@ struct standard_atomic_ref {
      *  beyond a signed sum or difference that stays representable. */
     value_type_ fetch_add_if_at_most(value_type_ operand, value_type_ limit,
                                      std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         // A plain `std::atomic_ref`, or the free verb would post straight back through this one.
         return atomic_fetch_add_if_at_most(reference_(), operand, limit, order);
@@ -393,7 +395,7 @@ struct standard_atomic_ref {
      *  below the type's minimum admits every word, one past its maximum none. */
     value_type_ fetch_add_if_at_least(value_type_ operand, value_type_ floor,
                                       std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         // A plain `std::atomic_ref`, or the free verb would post straight back through this one.
         return atomic_fetch_add_if_at_least(reference_(), operand, floor, order);
@@ -403,7 +405,7 @@ struct standard_atomic_ref {
      *  Returns the value held before; the outcome is <tt>observed >= floor + operand</tt>. */
     value_type_ fetch_sub_if_at_least(value_type_ operand, value_type_ floor,
                                       std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         // A plain `std::atomic_ref`, or the free verb would post straight back through this one.
         return atomic_fetch_sub_if_at_least(reference_(), operand, floor, order);
@@ -414,27 +416,27 @@ struct standard_atomic_ref {
      *  release orders exist for them, so release is the default: with no value returned there is
      *  nothing to acquire. */
     void store_add(value_type_ operand, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         fetch_add(operand, order);
     }
     void store_sub(value_type_ operand, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         fetch_sub(operand, order);
     }
     void set_bits(value_type_ bits, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         fetch_or(bits, order);
     }
     void clear_bits(value_type_ bits, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         fetch_and(std::bit_cast<value_type_>(static_cast<word_t>(~std::bit_cast<word_t>(bits))), order);
     }
     void flip_bits(value_type_ bits, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         fetch_xor(bits, order);
     }
@@ -444,30 +446,30 @@ struct standard_atomic_ref {
      *  @c ldset, @c ldclr and @c ldeor on Arm, @c amoor, @c amoand and @c amoxor on RISC-V, @c lock
      *  @c bts, @c lock @c btr and @c lock @c btc on x86. */
     bool fetch_test_and_set_bit(unsigned bit, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         word_t const mask = static_cast<word_t>(word_t {1} << bit);
         return (std::bit_cast<word_t>(fetch_or(std::bit_cast<value_type_>(mask), order)) >> bit) & 1;
     }
     bool fetch_test_and_reset_bit(unsigned bit, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         word_t const mask = static_cast<word_t>(~(word_t {1} << bit));
         return (std::bit_cast<word_t>(fetch_and(std::bit_cast<value_type_>(mask), order)) >> bit) & 1;
     }
     bool fetch_test_and_flip_bit(unsigned bit, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         word_t const mask = static_cast<word_t>(word_t {1} << bit);
         return (std::bit_cast<word_t>(fetch_xor(std::bit_cast<value_type_>(mask), order)) >> bit) & 1;
     }
     void store_max(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_> || atomic_float<value_type_>
+        requires an_atomic_integer<value_type_> || an_atomic_float<value_type_>
     {
         fetch_max(operand, order);
     }
     void store_min(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_> || atomic_float<value_type_>
+        requires an_atomic_integer<value_type_> || an_atomic_float<value_type_>
     {
         fetch_min(operand, order);
     }
@@ -482,7 +484,7 @@ struct standard_atomic_ref {
      *  @p combine applied to the bits in a compare-exchange loop, so no storage is punned. */
     template <typename combine_type_>
     value_type_ fetch_update_bits_(value_type_ operand, std::memory_order order, combine_type_ combine) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         std::atomic_ref<value_type_> const reference = reference_();
         word_t const operand_bits = std::bit_cast<word_t>(operand);
@@ -643,88 +645,88 @@ struct x86_atomic_ref {
         return weaker_().fetch_xor(bits, order);
     }
     value_type_ fetch_max(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_> || atomic_float<value_type_>
+        requires an_atomic_integer<value_type_> || an_atomic_float<value_type_>
     {
         return weaker_().fetch_max(operand, order);
     }
     value_type_ fetch_min(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_> || atomic_float<value_type_>
+        requires an_atomic_integer<value_type_> || an_atomic_float<value_type_>
     {
         return weaker_().fetch_min(operand, order);
     }
 
     void store_add(value_type_ operand, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         weaker_().store_add(operand, order);
     }
     void store_sub(value_type_ operand, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         weaker_().store_sub(operand, order);
     }
     void set_bits(value_type_ bits, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         weaker_().set_bits(bits, order);
     }
     void clear_bits(value_type_ bits, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         weaker_().clear_bits(bits, order);
     }
     void flip_bits(value_type_ bits, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         weaker_().flip_bits(bits, order);
     }
     bool fetch_test_and_set_bit(unsigned bit, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         if constexpr (sizeof(value_type_) == 4) return x86_lock_bts_u32(reinterpret_cast<word_t *>(word_), bit);
         else if constexpr (sizeof(value_type_) == 8) return x86_lock_bts_u64(reinterpret_cast<word_t *>(word_), bit);
         else return weaker_().fetch_test_and_set_bit(bit, order);
     }
     bool fetch_test_and_reset_bit(unsigned bit, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         if constexpr (sizeof(value_type_) == 4) return x86_lock_btr_u32(reinterpret_cast<word_t *>(word_), bit);
         else if constexpr (sizeof(value_type_) == 8) return x86_lock_btr_u64(reinterpret_cast<word_t *>(word_), bit);
         else return weaker_().fetch_test_and_reset_bit(bit, order);
     }
     bool fetch_test_and_flip_bit(unsigned bit, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         if constexpr (sizeof(value_type_) == 4) return x86_lock_btc_u32(reinterpret_cast<word_t *>(word_), bit);
         else if constexpr (sizeof(value_type_) == 8) return x86_lock_btc_u64(reinterpret_cast<word_t *>(word_), bit);
         else return weaker_().fetch_test_and_flip_bit(bit, order);
     }
     void store_max(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_> || atomic_float<value_type_>
+        requires an_atomic_integer<value_type_> || an_atomic_float<value_type_>
     {
         weaker_().store_max(operand, order);
     }
     void store_min(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_> || atomic_float<value_type_>
+        requires an_atomic_integer<value_type_> || an_atomic_float<value_type_>
     {
         weaker_().store_min(operand, order);
     }
 
     value_type_ fetch_add_if_at_most(value_type_ operand, value_type_ limit,
                                      std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         return weaker_().fetch_add_if_at_most(operand, limit, order);
     }
     value_type_ fetch_add_if_at_least(value_type_ operand, value_type_ floor,
                                       std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         return weaker_().fetch_add_if_at_least(operand, floor, order);
     }
     value_type_ fetch_sub_if_at_least(value_type_ operand, value_type_ floor,
                                       std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         return weaker_().fetch_sub_if_at_least(operand, floor, order);
     }
@@ -891,70 +893,70 @@ struct x86_cmpccxadd_atomic_ref {
         return weaker_().fetch_xor(bits, order);
     }
     value_type_ fetch_max(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_> || atomic_float<value_type_>
+        requires an_atomic_integer<value_type_> || an_atomic_float<value_type_>
     {
         return weaker_().fetch_max(operand, order);
     }
     value_type_ fetch_min(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_> || atomic_float<value_type_>
+        requires an_atomic_integer<value_type_> || an_atomic_float<value_type_>
     {
         return weaker_().fetch_min(operand, order);
     }
 
     void store_add(value_type_ operand, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         weaker_().store_add(operand, order);
     }
     void store_sub(value_type_ operand, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         weaker_().store_sub(operand, order);
     }
     void set_bits(value_type_ bits, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         weaker_().set_bits(bits, order);
     }
     void clear_bits(value_type_ bits, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         weaker_().clear_bits(bits, order);
     }
     void flip_bits(value_type_ bits, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         weaker_().flip_bits(bits, order);
     }
     bool fetch_test_and_set_bit(unsigned bit, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         return weaker_().fetch_test_and_set_bit(bit, order);
     }
     bool fetch_test_and_reset_bit(unsigned bit, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         return weaker_().fetch_test_and_reset_bit(bit, order);
     }
     bool fetch_test_and_flip_bit(unsigned bit, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         return weaker_().fetch_test_and_flip_bit(bit, order);
     }
     void store_max(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_> || atomic_float<value_type_>
+        requires an_atomic_integer<value_type_> || an_atomic_float<value_type_>
     {
         weaker_().store_max(operand, order);
     }
     void store_min(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_> || atomic_float<value_type_>
+        requires an_atomic_integer<value_type_> || an_atomic_float<value_type_>
     {
         weaker_().store_min(operand, order);
     }
 
     value_type_ fetch_add_if_at_most(value_type_ operand, value_type_ limit,
                                      std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_> && (sizeof(value_type_) == 4 || sizeof(value_type_) == 8)
+        requires an_atomic_integer<value_type_> && (sizeof(value_type_) == 4 || sizeof(value_type_) == 8)
     {
         // ? `limit - operand` could wrap below for a negative operand
         if constexpr (std::numeric_limits<value_type_>::is_signed)
@@ -979,7 +981,7 @@ struct x86_cmpccxadd_atomic_ref {
     }
     value_type_ fetch_add_if_at_least(value_type_ operand, value_type_ floor,
                                       std::memory_order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_> && (sizeof(value_type_) == 4 || sizeof(value_type_) == 8)
+        requires an_atomic_integer<value_type_> && (sizeof(value_type_) == 4 || sizeof(value_type_) == 8)
     {
         // Adds while `word >= floor - operand`: above-or-equal unsigned, at-least signed.
         value_type_ floor_bound;
@@ -1002,7 +1004,7 @@ struct x86_cmpccxadd_atomic_ref {
     }
     value_type_ fetch_sub_if_at_least(value_type_ operand, value_type_ floor,
                                       std::memory_order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_> && (sizeof(value_type_) == 4 || sizeof(value_type_) == 8)
+        requires an_atomic_integer<value_type_> && (sizeof(value_type_) == 4 || sizeof(value_type_) == 8)
     {
         // Subtracts while `word >= floor + operand`: above-or-equal unsigned, at-least signed.
         value_type_ const sum = static_cast<value_type_>(floor + operand);
@@ -1174,22 +1176,22 @@ struct x86_raoint_atomic_ref {
         return weaker_().fetch_xor(bits, order);
     }
     value_type_ fetch_max(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_> || atomic_float<value_type_>
+        requires an_atomic_integer<value_type_> || an_atomic_float<value_type_>
     {
         return weaker_().fetch_max(operand, order);
     }
     value_type_ fetch_min(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_> || atomic_float<value_type_>
+        requires an_atomic_integer<value_type_> || an_atomic_float<value_type_>
     {
         return weaker_().fetch_min(operand, order);
     }
     void store_max(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_> || atomic_float<value_type_>
+        requires an_atomic_integer<value_type_> || an_atomic_float<value_type_>
     {
         weaker_().store_max(operand, order);
     }
     void store_min(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_> || atomic_float<value_type_>
+        requires an_atomic_integer<value_type_> || an_atomic_float<value_type_>
     {
         weaker_().store_min(operand, order);
     }
@@ -1197,25 +1199,25 @@ struct x86_raoint_atomic_ref {
     /** The conditional adds stay one @c cmpccxadd: RAO-INT spells no comparing form. */
     value_type_ fetch_add_if_at_most(value_type_ operand, value_type_ limit,
                                      std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_> && (sizeof(value_type_) == 4 || sizeof(value_type_) == 8)
+        requires an_atomic_integer<value_type_> && (sizeof(value_type_) == 4 || sizeof(value_type_) == 8)
     {
         return weaker_().fetch_add_if_at_most(operand, limit, order);
     }
     value_type_ fetch_add_if_at_least(value_type_ operand, value_type_ floor,
                                       std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_> && (sizeof(value_type_) == 4 || sizeof(value_type_) == 8)
+        requires an_atomic_integer<value_type_> && (sizeof(value_type_) == 4 || sizeof(value_type_) == 8)
     {
         return weaker_().fetch_add_if_at_least(operand, floor, order);
     }
     value_type_ fetch_sub_if_at_least(value_type_ operand, value_type_ floor,
                                       std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_> && (sizeof(value_type_) == 4 || sizeof(value_type_) == 8)
+        requires an_atomic_integer<value_type_> && (sizeof(value_type_) == 4 || sizeof(value_type_) == 8)
     {
         return weaker_().fetch_sub_if_at_least(operand, floor, order);
     }
 
     void store_add(value_type_ operand, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_> && (sizeof(value_type_) == 4 || sizeof(value_type_) == 8)
+        requires an_atomic_integer<value_type_> && (sizeof(value_type_) == 4 || sizeof(value_type_) == 8)
     {
         if (order != std::memory_order_relaxed) return weaker_().store_add(operand, order);
         word_t *word = reinterpret_cast<word_t *>(word_);
@@ -1223,12 +1225,12 @@ struct x86_raoint_atomic_ref {
         else x86_aadd_u64(word, std::bit_cast<word_t>(operand));
     }
     void store_sub(value_type_ operand, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_> && (sizeof(value_type_) == 4 || sizeof(value_type_) == 8)
+        requires an_atomic_integer<value_type_> && (sizeof(value_type_) == 4 || sizeof(value_type_) == 8)
     {
         store_add(std::bit_cast<value_type_>(static_cast<word_t>(word_t {0} - std::bit_cast<word_t>(operand))), order);
     }
     void set_bits(value_type_ bits, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_> && (sizeof(value_type_) == 4 || sizeof(value_type_) == 8)
+        requires an_atomic_integer<value_type_> && (sizeof(value_type_) == 4 || sizeof(value_type_) == 8)
     {
         if (order != std::memory_order_relaxed) return weaker_().set_bits(bits, order);
         word_t *word = reinterpret_cast<word_t *>(word_);
@@ -1236,7 +1238,7 @@ struct x86_raoint_atomic_ref {
         else x86_aor_u64(word, std::bit_cast<word_t>(bits));
     }
     void clear_bits(value_type_ bits, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_> && (sizeof(value_type_) == 4 || sizeof(value_type_) == 8)
+        requires an_atomic_integer<value_type_> && (sizeof(value_type_) == 4 || sizeof(value_type_) == 8)
     {
         if (order != std::memory_order_relaxed) return weaker_().clear_bits(bits, order);
         word_t *word = reinterpret_cast<word_t *>(word_);
@@ -1245,7 +1247,7 @@ struct x86_raoint_atomic_ref {
         else x86_aand_u64(word, mask);
     }
     void flip_bits(value_type_ bits, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_> && (sizeof(value_type_) == 4 || sizeof(value_type_) == 8)
+        requires an_atomic_integer<value_type_> && (sizeof(value_type_) == 4 || sizeof(value_type_) == 8)
     {
         if (order != std::memory_order_relaxed) return weaker_().flip_bits(bits, order);
         word_t *word = reinterpret_cast<word_t *>(word_);
@@ -1253,17 +1255,17 @@ struct x86_raoint_atomic_ref {
         else x86_axor_u64(word, std::bit_cast<word_t>(bits));
     }
     bool fetch_test_and_set_bit(unsigned bit, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         return weaker_().fetch_test_and_set_bit(bit, order);
     }
     bool fetch_test_and_reset_bit(unsigned bit, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         return weaker_().fetch_test_and_reset_bit(bit, order);
     }
     bool fetch_test_and_flip_bit(unsigned bit, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         return weaker_().fetch_test_and_flip_bit(bit, order);
     }
@@ -3511,7 +3513,7 @@ struct arm64_lse_atomic_ref {
     }
 
     value_type_ fetch_add(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         word_t const word = std::bit_cast<word_t>(operand);
         if constexpr (sizeof(value_type_) == 1) return std::bit_cast<value_type_>(arm64_ldadd_u8(word_, word, order));
@@ -3522,13 +3524,13 @@ struct arm64_lse_atomic_ref {
         else return std::bit_cast<value_type_>(arm64_ldadd_u64(word_, word, order));
     }
     value_type_ fetch_sub(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         word_t const negated = static_cast<word_t>(word_t {0} - std::bit_cast<word_t>(operand));
         return fetch_add(std::bit_cast<value_type_>(negated), order);
     }
     value_type_ fetch_and(value_type_ mask, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         word_t const cleared = static_cast<word_t>(~std::bit_cast<word_t>(mask));
         if constexpr (sizeof(value_type_) == 1)
@@ -3540,7 +3542,7 @@ struct arm64_lse_atomic_ref {
         else return std::bit_cast<value_type_>(arm64_ldclr_u64(word_, cleared, order));
     }
     value_type_ fetch_or(value_type_ bits, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         word_t const word = std::bit_cast<word_t>(bits);
         if constexpr (sizeof(value_type_) == 1) return std::bit_cast<value_type_>(arm64_ldset_u8(word_, word, order));
@@ -3551,7 +3553,7 @@ struct arm64_lse_atomic_ref {
         else return std::bit_cast<value_type_>(arm64_ldset_u64(word_, word, order));
     }
     value_type_ fetch_xor(value_type_ bits, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         word_t const word = std::bit_cast<word_t>(bits);
         if constexpr (sizeof(value_type_) == 1) return std::bit_cast<value_type_>(arm64_ldeor_u8(word_, word, order));
@@ -3564,7 +3566,7 @@ struct arm64_lse_atomic_ref {
 
     /** Ahead of C++26: one @c ldsmax and @c ldumax, the signedness picking the instruction. */
     value_type_ fetch_max(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         word_t const bits = std::bit_cast<word_t>(operand);
         if constexpr (std::numeric_limits<value_type_>::is_signed && sizeof(value_type_) == 1)
@@ -3588,7 +3590,7 @@ struct arm64_lse_atomic_ref {
         else return std::bit_cast<value_type_>(arm64_ldumax_u64(word_, bits, order));
     }
     value_type_ fetch_min(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         word_t const bits = std::bit_cast<word_t>(operand);
         if constexpr (std::numeric_limits<value_type_>::is_signed && sizeof(value_type_) == 1)
@@ -3615,7 +3617,7 @@ struct arm64_lse_atomic_ref {
     /** Floats through the integer forms on their bits: a non-negative operand orders like a signed
      *  integer, a negative one like an unsigned integer reversed - one instruction still. */
     value_type_ fetch_max(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_float<value_type_>
+        requires an_atomic_float<value_type_>
     {
         word_t const bits = std::bit_cast<word_t>(operand);
         if (signed_bits_(bits) >= 0)
@@ -3623,7 +3625,7 @@ struct arm64_lse_atomic_ref {
         return std::bit_cast<value_type_>(unsigned_word_().fetch_min(bits, order));
     }
     value_type_ fetch_min(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_float<value_type_>
+        requires an_atomic_float<value_type_>
     {
         word_t const bits = std::bit_cast<word_t>(operand);
         if (signed_bits_(bits) >= 0)
@@ -3633,7 +3635,7 @@ struct arm64_lse_atomic_ref {
 
     /** No-return forms: @c stadd, @c stclr, @c stset - posted, nothing waited for. */
     void store_add(value_type_ operand, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         word_t const word = std::bit_cast<word_t>(operand);
         if constexpr (sizeof(value_type_) == 1) arm64_stadd_u8(word_, word, order);
@@ -3642,12 +3644,12 @@ struct arm64_lse_atomic_ref {
         else arm64_stadd_u64(word_, word, order);
     }
     void store_sub(value_type_ operand, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         store_add(std::bit_cast<value_type_>(static_cast<word_t>(word_t {0} - std::bit_cast<word_t>(operand))), order);
     }
     void set_bits(value_type_ bits, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         word_t const word = std::bit_cast<word_t>(bits);
         if constexpr (sizeof(value_type_) == 1) arm64_stset_u8(word_, word, order);
@@ -3656,7 +3658,7 @@ struct arm64_lse_atomic_ref {
         else arm64_stset_u64(word_, word, order);
     }
     void clear_bits(value_type_ bits, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         word_t const word = std::bit_cast<word_t>(bits);
         if constexpr (sizeof(value_type_) == 1) arm64_stclr_u8(word_, word, order);
@@ -3665,7 +3667,7 @@ struct arm64_lse_atomic_ref {
         else arm64_stclr_u64(word_, word, order);
     }
     void flip_bits(value_type_ bits, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         word_t const word = std::bit_cast<word_t>(bits);
         if constexpr (sizeof(value_type_) == 1) arm64_steor_u8(word_, word, order);
@@ -3674,25 +3676,25 @@ struct arm64_lse_atomic_ref {
         else arm64_steor_u64(word_, word, order);
     }
     bool fetch_test_and_set_bit(unsigned bit, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         word_t const mask = static_cast<word_t>(word_t {1} << bit);
         return (std::bit_cast<word_t>(fetch_or(std::bit_cast<value_type_>(mask), order)) >> bit) & 1;
     }
     bool fetch_test_and_reset_bit(unsigned bit, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         word_t const mask = static_cast<word_t>(~(word_t {1} << bit));
         return (std::bit_cast<word_t>(fetch_and(std::bit_cast<value_type_>(mask), order)) >> bit) & 1;
     }
     bool fetch_test_and_flip_bit(unsigned bit, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         word_t const mask = static_cast<word_t>(word_t {1} << bit);
         return (std::bit_cast<word_t>(fetch_xor(std::bit_cast<value_type_>(mask), order)) >> bit) & 1;
     }
     void store_max(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         word_t const bits = std::bit_cast<word_t>(operand);
         if constexpr (std::numeric_limits<value_type_>::is_signed && sizeof(value_type_) == 1)
@@ -3709,7 +3711,7 @@ struct arm64_lse_atomic_ref {
         else arm64_stumax_u64(word_, bits, order);
     }
     void store_min(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         word_t const bits = std::bit_cast<word_t>(operand);
         if constexpr (std::numeric_limits<value_type_>::is_signed && sizeof(value_type_) == 1)
@@ -3726,14 +3728,14 @@ struct arm64_lse_atomic_ref {
         else arm64_stumin_u64(word_, bits, order);
     }
     void store_max(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_float<value_type_>
+        requires an_atomic_float<value_type_>
     {
         word_t const bits = std::bit_cast<word_t>(operand);
         if (signed_bits_(bits) >= 0) signed_word_().store_max(signed_bits_(bits), order);
         else unsigned_word_().store_min(bits, order);
     }
     void store_min(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_float<value_type_>
+        requires an_atomic_float<value_type_>
     {
         word_t const bits = std::bit_cast<word_t>(operand);
         if (signed_bits_(bits) >= 0) signed_word_().store_min(signed_bits_(bits), order);
@@ -3744,7 +3746,7 @@ struct arm64_lse_atomic_ref {
      *  load, then one instruction per attempt. */
     value_type_ fetch_add_if_at_most(value_type_ operand, value_type_ limit,
                                      std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         value_type_ observed = load(std::memory_order_acquire);
         while (observed <= limit && limit - observed >= operand &&
@@ -3753,7 +3755,7 @@ struct arm64_lse_atomic_ref {
     }
     value_type_ fetch_add_if_at_least(value_type_ operand, value_type_ floor,
                                       std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         value_type_ bound;
         value_type_ observed = load(std::memory_order_acquire);
@@ -3764,7 +3766,7 @@ struct arm64_lse_atomic_ref {
     }
     value_type_ fetch_sub_if_at_least(value_type_ operand, value_type_ floor,
                                       std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         value_type_ observed = load(std::memory_order_acquire);
         while (observed >= floor && observed - floor >= operand &&
@@ -3917,107 +3919,107 @@ struct arm64_rcpc_atomic_ref {
     }
 
     value_type_ fetch_add(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         return weaker_().fetch_add(operand, order);
     }
     value_type_ fetch_sub(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         return weaker_().fetch_sub(operand, order);
     }
     value_type_ fetch_and(value_type_ mask, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         return weaker_().fetch_and(mask, order);
     }
     value_type_ fetch_or(value_type_ bits, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         return weaker_().fetch_or(bits, order);
     }
     value_type_ fetch_xor(value_type_ bits, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         return weaker_().fetch_xor(bits, order);
     }
     value_type_ fetch_max(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_> || atomic_float<value_type_>
+        requires an_atomic_integer<value_type_> || an_atomic_float<value_type_>
     {
         return weaker_().fetch_max(operand, order);
     }
     value_type_ fetch_min(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_> || atomic_float<value_type_>
+        requires an_atomic_integer<value_type_> || an_atomic_float<value_type_>
     {
         return weaker_().fetch_min(operand, order);
     }
 
     void store_add(value_type_ operand, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         weaker_().store_add(operand, order);
     }
     void store_sub(value_type_ operand, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         weaker_().store_sub(operand, order);
     }
     void set_bits(value_type_ bits, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         weaker_().set_bits(bits, order);
     }
     void clear_bits(value_type_ bits, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         weaker_().clear_bits(bits, order);
     }
     void flip_bits(value_type_ bits, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         weaker_().flip_bits(bits, order);
     }
     bool fetch_test_and_set_bit(unsigned bit, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         return weaker_().fetch_test_and_set_bit(bit, order);
     }
     bool fetch_test_and_reset_bit(unsigned bit, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         return weaker_().fetch_test_and_reset_bit(bit, order);
     }
     bool fetch_test_and_flip_bit(unsigned bit, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         return weaker_().fetch_test_and_flip_bit(bit, order);
     }
     void store_max(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_> || atomic_float<value_type_>
+        requires an_atomic_integer<value_type_> || an_atomic_float<value_type_>
     {
         weaker_().store_max(operand, order);
     }
     void store_min(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_> || atomic_float<value_type_>
+        requires an_atomic_integer<value_type_> || an_atomic_float<value_type_>
     {
         weaker_().store_min(operand, order);
     }
 
     value_type_ fetch_add_if_at_most(value_type_ operand, value_type_ limit,
                                      std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         return weaker_().fetch_add_if_at_most(operand, limit, order);
     }
     value_type_ fetch_add_if_at_least(value_type_ operand, value_type_ floor,
                                       std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         return weaker_().fetch_add_if_at_least(operand, floor, order);
     }
     value_type_ fetch_sub_if_at_least(value_type_ operand, value_type_ floor,
                                       std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         return weaker_().fetch_sub_if_at_least(operand, floor, order);
     }
@@ -4455,7 +4457,7 @@ struct riscv64_atomic_ref {
     }
 
     value_type_ fetch_add(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         static_assert(sizeof(value_type_) >= 4, "Zabha spells sub-word fetch-add");
         word_t const word = std::bit_cast<word_t>(operand);
@@ -4463,13 +4465,13 @@ struct riscv64_atomic_ref {
         else return std::bit_cast<value_type_>(riscv64_amoadd_d(word_, word, order));
     }
     value_type_ fetch_sub(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         word_t const negated = static_cast<word_t>(word_t {0} - std::bit_cast<word_t>(operand));
         return fetch_add(std::bit_cast<value_type_>(negated), order);
     }
     value_type_ fetch_and(value_type_ mask, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         static_assert(sizeof(value_type_) >= 4, "Zabha spells sub-word fetch-and");
         word_t const word = std::bit_cast<word_t>(mask);
@@ -4477,7 +4479,7 @@ struct riscv64_atomic_ref {
         else return std::bit_cast<value_type_>(riscv64_amoand_d(word_, word, order));
     }
     value_type_ fetch_or(value_type_ bits, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         static_assert(sizeof(value_type_) >= 4, "Zabha spells sub-word fetch-or");
         word_t const word = std::bit_cast<word_t>(bits);
@@ -4485,7 +4487,7 @@ struct riscv64_atomic_ref {
         else return std::bit_cast<value_type_>(riscv64_amoor_d(word_, word, order));
     }
     value_type_ fetch_xor(value_type_ bits, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         static_assert(sizeof(value_type_) >= 4, "Zabha spells sub-word fetch-xor");
         word_t const word = std::bit_cast<word_t>(bits);
@@ -4495,7 +4497,7 @@ struct riscv64_atomic_ref {
 
     /** Native in the base A extension: @c amomax and @c amomaxu, @c amomin and @c amominu. */
     value_type_ fetch_max(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         static_assert(sizeof(value_type_) >= 4, "Zabha spells sub-word maxima");
         word_t const bits = std::bit_cast<word_t>(operand);
@@ -4510,7 +4512,7 @@ struct riscv64_atomic_ref {
         else return std::bit_cast<value_type_>(riscv64_amomaxu_d(word_, bits, order));
     }
     value_type_ fetch_min(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         static_assert(sizeof(value_type_) >= 4, "Zabha spells sub-word minima");
         word_t const bits = std::bit_cast<word_t>(operand);
@@ -4528,7 +4530,7 @@ struct riscv64_atomic_ref {
     /** Floats through the integer forms on their bits: a non-negative operand orders like a signed
      *  integer, a negative one like an unsigned integer reversed - one @c amo still. */
     value_type_ fetch_max(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_float<value_type_>
+        requires an_atomic_float<value_type_>
     {
         word_t const bits = std::bit_cast<word_t>(operand);
         if (signed_bits_(bits) >= 0)
@@ -4536,7 +4538,7 @@ struct riscv64_atomic_ref {
         return std::bit_cast<value_type_>(unsigned_word_().fetch_min(bits, order));
     }
     value_type_ fetch_min(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_float<value_type_>
+        requires an_atomic_float<value_type_>
     {
         word_t const bits = std::bit_cast<word_t>(operand);
         if (signed_bits_(bits) >= 0)
@@ -4546,7 +4548,7 @@ struct riscv64_atomic_ref {
 
     /** No-return forms: the same operations into @c x0. */
     void store_add(value_type_ operand, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         static_assert(sizeof(value_type_) >= 4, "Zabha spells sub-word no-return add");
         word_t const word = std::bit_cast<word_t>(operand);
@@ -4554,12 +4556,12 @@ struct riscv64_atomic_ref {
         else riscv64_amoadd_d_x0(word_, word, order);
     }
     void store_sub(value_type_ operand, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         store_add(std::bit_cast<value_type_>(static_cast<word_t>(word_t {0} - std::bit_cast<word_t>(operand))), order);
     }
     void set_bits(value_type_ bits, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         static_assert(sizeof(value_type_) >= 4, "Zabha spells sub-word no-return set");
         word_t const word = std::bit_cast<word_t>(bits);
@@ -4567,7 +4569,7 @@ struct riscv64_atomic_ref {
         else riscv64_amoor_d_x0(word_, word, order);
     }
     void clear_bits(value_type_ bits, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         static_assert(sizeof(value_type_) >= 4, "Zabha spells sub-word no-return clear");
         word_t const mask = static_cast<word_t>(~std::bit_cast<word_t>(bits));
@@ -4575,7 +4577,7 @@ struct riscv64_atomic_ref {
         else riscv64_amoand_d_x0(word_, mask, order);
     }
     void flip_bits(value_type_ bits, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         static_assert(sizeof(value_type_) >= 4, "Zabha spells sub-word no-return flip");
         word_t const word = std::bit_cast<word_t>(bits);
@@ -4583,25 +4585,25 @@ struct riscv64_atomic_ref {
         else riscv64_amoxor_d_x0(word_, word, order);
     }
     bool fetch_test_and_set_bit(unsigned bit, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         word_t const mask = static_cast<word_t>(word_t {1} << bit);
         return (std::bit_cast<word_t>(fetch_or(std::bit_cast<value_type_>(mask), order)) >> bit) & 1;
     }
     bool fetch_test_and_reset_bit(unsigned bit, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         word_t const mask = static_cast<word_t>(~(word_t {1} << bit));
         return (std::bit_cast<word_t>(fetch_and(std::bit_cast<value_type_>(mask), order)) >> bit) & 1;
     }
     bool fetch_test_and_flip_bit(unsigned bit, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         word_t const mask = static_cast<word_t>(word_t {1} << bit);
         return (std::bit_cast<word_t>(fetch_xor(std::bit_cast<value_type_>(mask), order)) >> bit) & 1;
     }
     void store_max(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         static_assert(sizeof(value_type_) >= 4, "Zabha spells sub-word no-return maxima");
         word_t const bits = std::bit_cast<word_t>(operand);
@@ -4613,7 +4615,7 @@ struct riscv64_atomic_ref {
         else riscv64_amomaxu_d_x0(word_, bits, order);
     }
     void store_min(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         static_assert(sizeof(value_type_) >= 4, "Zabha spells sub-word no-return minima");
         word_t const bits = std::bit_cast<word_t>(operand);
@@ -4625,14 +4627,14 @@ struct riscv64_atomic_ref {
         else riscv64_amominu_d_x0(word_, bits, order);
     }
     void store_max(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_float<value_type_>
+        requires an_atomic_float<value_type_>
     {
         word_t const bits = std::bit_cast<word_t>(operand);
         if (signed_bits_(bits) >= 0) signed_word_().store_max(signed_bits_(bits), order);
         else unsigned_word_().store_min(bits, order);
     }
     void store_min(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_float<value_type_>
+        requires an_atomic_float<value_type_>
     {
         word_t const bits = std::bit_cast<word_t>(operand);
         if (signed_bits_(bits) >= 0) signed_word_().store_min(signed_bits_(bits), order);
@@ -4642,7 +4644,7 @@ struct riscv64_atomic_ref {
     /** The conditional forms: a read-first compare-exchange loop, or @c amocas where available. */
     value_type_ fetch_add_if_at_most(value_type_ operand, value_type_ limit,
                                      std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         value_type_ observed = load(std::memory_order_acquire);
         while (observed <= limit && limit - observed >= operand &&
@@ -4651,7 +4653,7 @@ struct riscv64_atomic_ref {
     }
     value_type_ fetch_add_if_at_least(value_type_ operand, value_type_ floor,
                                       std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         value_type_ bound;
         value_type_ observed = load(std::memory_order_acquire);
@@ -4662,7 +4664,7 @@ struct riscv64_atomic_ref {
     }
     value_type_ fetch_sub_if_at_least(value_type_ operand, value_type_ floor,
                                       std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         value_type_ observed = load(std::memory_order_acquire);
         while (observed >= floor && observed - floor >= operand &&
@@ -4800,107 +4802,107 @@ struct riscv64_zacas_atomic_ref {
     }
 
     value_type_ fetch_add(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         return weaker_().fetch_add(operand, order);
     }
     value_type_ fetch_sub(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         return weaker_().fetch_sub(operand, order);
     }
     value_type_ fetch_and(value_type_ mask, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         return weaker_().fetch_and(mask, order);
     }
     value_type_ fetch_or(value_type_ bits, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         return weaker_().fetch_or(bits, order);
     }
     value_type_ fetch_xor(value_type_ bits, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         return weaker_().fetch_xor(bits, order);
     }
     value_type_ fetch_max(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_> || atomic_float<value_type_>
+        requires an_atomic_integer<value_type_> || an_atomic_float<value_type_>
     {
         return weaker_().fetch_max(operand, order);
     }
     value_type_ fetch_min(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_> || atomic_float<value_type_>
+        requires an_atomic_integer<value_type_> || an_atomic_float<value_type_>
     {
         return weaker_().fetch_min(operand, order);
     }
 
     void store_add(value_type_ operand, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         weaker_().store_add(operand, order);
     }
     void store_sub(value_type_ operand, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         weaker_().store_sub(operand, order);
     }
     void set_bits(value_type_ bits, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         weaker_().set_bits(bits, order);
     }
     void clear_bits(value_type_ bits, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         weaker_().clear_bits(bits, order);
     }
     void flip_bits(value_type_ bits, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         weaker_().flip_bits(bits, order);
     }
     bool fetch_test_and_set_bit(unsigned bit, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         return weaker_().fetch_test_and_set_bit(bit, order);
     }
     bool fetch_test_and_reset_bit(unsigned bit, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         return weaker_().fetch_test_and_reset_bit(bit, order);
     }
     bool fetch_test_and_flip_bit(unsigned bit, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         return weaker_().fetch_test_and_flip_bit(bit, order);
     }
     void store_max(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_> || atomic_float<value_type_>
+        requires an_atomic_integer<value_type_> || an_atomic_float<value_type_>
     {
         weaker_().store_max(operand, order);
     }
     void store_min(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_> || atomic_float<value_type_>
+        requires an_atomic_integer<value_type_> || an_atomic_float<value_type_>
     {
         weaker_().store_min(operand, order);
     }
 
     value_type_ fetch_add_if_at_most(value_type_ operand, value_type_ limit,
                                      std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         return weaker_().fetch_add_if_at_most(operand, limit, order);
     }
     value_type_ fetch_add_if_at_least(value_type_ operand, value_type_ floor,
                                       std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         return weaker_().fetch_add_if_at_least(operand, floor, order);
     }
     value_type_ fetch_sub_if_at_least(value_type_ operand, value_type_ floor,
                                       std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         return weaker_().fetch_sub_if_at_least(operand, floor, order);
     }
@@ -5044,37 +5046,37 @@ struct riscv64_zabha_atomic_ref {
     }
 
     value_type_ fetch_add(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         if constexpr (sizeof(value_type_) >= 4) return weaker_().fetch_add(operand, order);
         else return amo_<riscv64_amoadd_b_k, riscv64_amoadd_h_k>(operand);
     }
     value_type_ fetch_sub(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         word_t const negated = static_cast<word_t>(word_t {0} - std::bit_cast<word_t>(operand));
         return fetch_add(std::bit_cast<value_type_>(negated), order);
     }
     value_type_ fetch_and(value_type_ mask, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         if constexpr (sizeof(value_type_) >= 4) return weaker_().fetch_and(mask, order);
         else return amo_<riscv64_amoand_b_k, riscv64_amoand_h_k>(mask);
     }
     value_type_ fetch_or(value_type_ bits, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         if constexpr (sizeof(value_type_) >= 4) return weaker_().fetch_or(bits, order);
         else return amo_<riscv64_amoor_b_k, riscv64_amoor_h_k>(bits);
     }
     value_type_ fetch_xor(value_type_ bits, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         if constexpr (sizeof(value_type_) >= 4) return weaker_().fetch_xor(bits, order);
         else return amo_<riscv64_amoxor_b_k, riscv64_amoxor_h_k>(bits);
     }
     value_type_ fetch_max(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_> || atomic_float<value_type_>
+        requires an_atomic_integer<value_type_> || an_atomic_float<value_type_>
     {
         if constexpr (sizeof(value_type_) >= 4) return weaker_().fetch_max(operand, order);
         else if constexpr (std::numeric_limits<value_type_>::is_signed)
@@ -5082,7 +5084,7 @@ struct riscv64_zabha_atomic_ref {
         else return amo_<riscv64_amomaxu_b_k, riscv64_amomaxu_h_k>(operand);
     }
     value_type_ fetch_min(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_> || atomic_float<value_type_>
+        requires an_atomic_integer<value_type_> || an_atomic_float<value_type_>
     {
         if constexpr (sizeof(value_type_) >= 4) return weaker_().fetch_min(operand, order);
         else if constexpr (std::numeric_limits<value_type_>::is_signed)
@@ -5092,61 +5094,61 @@ struct riscv64_zabha_atomic_ref {
 
     /** No-return forms: the @c x0 words for 32 and 64 bits, the returning ones for the rest. */
     void store_add(value_type_ operand, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         if constexpr (sizeof(value_type_) >= 4) weaker_().store_add(operand, order);
         else fetch_add(operand, order);
     }
     void store_sub(value_type_ operand, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         if constexpr (sizeof(value_type_) >= 4) weaker_().store_sub(operand, order);
         else fetch_sub(operand, order);
     }
     void set_bits(value_type_ bits, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         if constexpr (sizeof(value_type_) >= 4) weaker_().set_bits(bits, order);
         else fetch_or(bits, order);
     }
     void clear_bits(value_type_ bits, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         if constexpr (sizeof(value_type_) >= 4) weaker_().clear_bits(bits, order);
         else fetch_and(std::bit_cast<value_type_>(static_cast<word_t>(~std::bit_cast<word_t>(bits))), order);
     }
     void flip_bits(value_type_ bits, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         if constexpr (sizeof(value_type_) >= 4) weaker_().flip_bits(bits, order);
         else fetch_xor(bits, order);
     }
     bool fetch_test_and_set_bit(unsigned bit, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         word_t const mask = static_cast<word_t>(word_t {1} << bit);
         return (std::bit_cast<word_t>(fetch_or(std::bit_cast<value_type_>(mask), order)) >> bit) & 1;
     }
     bool fetch_test_and_reset_bit(unsigned bit, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         word_t const mask = static_cast<word_t>(~(word_t {1} << bit));
         return (std::bit_cast<word_t>(fetch_and(std::bit_cast<value_type_>(mask), order)) >> bit) & 1;
     }
     bool fetch_test_and_flip_bit(unsigned bit, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         word_t const mask = static_cast<word_t>(word_t {1} << bit);
         return (std::bit_cast<word_t>(fetch_xor(std::bit_cast<value_type_>(mask), order)) >> bit) & 1;
     }
     void store_max(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_> || atomic_float<value_type_>
+        requires an_atomic_integer<value_type_> || an_atomic_float<value_type_>
     {
         if constexpr (sizeof(value_type_) >= 4) weaker_().store_max(operand, order);
         else fetch_max(operand, order);
     }
     void store_min(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_> || atomic_float<value_type_>
+        requires an_atomic_integer<value_type_> || an_atomic_float<value_type_>
     {
         if constexpr (sizeof(value_type_) >= 4) weaker_().store_min(operand, order);
         else fetch_min(operand, order);
@@ -5155,7 +5157,7 @@ struct riscv64_zabha_atomic_ref {
     /** The conditional forms: a read-first loop over the one-instruction compare-exchange. */
     value_type_ fetch_add_if_at_most(value_type_ operand, value_type_ limit,
                                      std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         value_type_ observed = load(std::memory_order_acquire);
         while (observed <= limit && limit - observed >= operand &&
@@ -5165,7 +5167,7 @@ struct riscv64_zabha_atomic_ref {
     }
     value_type_ fetch_add_if_at_least(value_type_ operand, value_type_ floor,
                                       std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         value_type_ bound;
         value_type_ observed = load(std::memory_order_acquire);
@@ -5176,7 +5178,7 @@ struct riscv64_zabha_atomic_ref {
     }
     value_type_ fetch_sub_if_at_least(value_type_ operand, value_type_ floor,
                                       std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         value_type_ observed = load(std::memory_order_acquire);
         while (observed >= floor && observed - floor >= operand &&
@@ -5332,82 +5334,82 @@ struct ppc64_amo_atomic_ref {
         return weaker_().fetch_xor(bits, order);
     }
     value_type_ fetch_max(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_> || atomic_float<value_type_>
+        requires an_atomic_integer<value_type_> || an_atomic_float<value_type_>
     {
         return weaker_().fetch_max(operand, order);
     }
     value_type_ fetch_min(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_> || atomic_float<value_type_>
+        requires an_atomic_integer<value_type_> || an_atomic_float<value_type_>
     {
         return weaker_().fetch_min(operand, order);
     }
     value_type_ fetch_add_if_at_most(value_type_ operand, value_type_ limit,
                                      std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         return weaker_().fetch_add_if_at_most(operand, limit, order);
     }
     value_type_ fetch_add_if_at_least(value_type_ operand, value_type_ floor,
                                       std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         return weaker_().fetch_add_if_at_least(operand, floor, order);
     }
     value_type_ fetch_sub_if_at_least(value_type_ operand, value_type_ floor,
                                       std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         return weaker_().fetch_sub_if_at_least(operand, floor, order);
     }
 
     void store_add(value_type_ operand, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         if (!far_(order)) return weaker_().store_add(operand, order);
         apply_<ppc64_store_add_k>(std::bit_cast<word_t>(operand));
     }
     void store_sub(value_type_ operand, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         store_add(std::bit_cast<value_type_>(static_cast<word_t>(word_t {0} - std::bit_cast<word_t>(operand))), order);
     }
     void set_bits(value_type_ bits, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         if (!far_(order)) return weaker_().set_bits(bits, order);
         apply_<ppc64_store_or_k>(std::bit_cast<word_t>(bits));
     }
     void clear_bits(value_type_ bits, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         if (!far_(order)) return weaker_().clear_bits(bits, order);
         apply_<ppc64_store_and_k>(static_cast<word_t>(~std::bit_cast<word_t>(bits)));
     }
     void flip_bits(value_type_ bits, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         if (!far_(order)) return weaker_().flip_bits(bits, order);
         apply_<ppc64_store_xor_k>(std::bit_cast<word_t>(bits));
     }
     bool fetch_test_and_set_bit(unsigned bit, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         return weaker_().fetch_test_and_set_bit(bit, order);
     }
     bool fetch_test_and_reset_bit(unsigned bit, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         return weaker_().fetch_test_and_reset_bit(bit, order);
     }
     bool fetch_test_and_flip_bit(unsigned bit, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         return weaker_().fetch_test_and_flip_bit(bit, order);
     }
     void store_max(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_> || atomic_float<value_type_>
+        requires an_atomic_integer<value_type_> || an_atomic_float<value_type_>
     {
-        if constexpr (atomic_integer<value_type_>)
+        if constexpr (an_atomic_integer<value_type_>)
             if (far_(order))
                 return apply_<std::numeric_limits<value_type_>::is_signed ? ppc64_store_max_signed_k
                                                                           : ppc64_store_max_unsigned_k>(
@@ -5415,9 +5417,9 @@ struct ppc64_amo_atomic_ref {
         weaker_().store_max(operand, order);
     }
     void store_min(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_> || atomic_float<value_type_>
+        requires an_atomic_integer<value_type_> || an_atomic_float<value_type_>
     {
-        if constexpr (atomic_integer<value_type_>)
+        if constexpr (an_atomic_integer<value_type_>)
             if (far_(order))
                 return apply_<std::numeric_limits<value_type_>::is_signed ? ppc64_store_min_signed_k
                                                                           : ppc64_store_min_unsigned_k>(
@@ -5563,14 +5565,14 @@ struct wasm_atomic_ref {
         return observed;
     }
     value_type_ fetch_max(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_> || atomic_float<value_type_>
+        requires an_atomic_integer<value_type_> || an_atomic_float<value_type_>
     {
         value_type_ const observed = weaker_().fetch_max(operand, order);
         notify_(order);
         return observed;
     }
     value_type_ fetch_min(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_> || atomic_float<value_type_>
+        requires an_atomic_integer<value_type_> || an_atomic_float<value_type_>
     {
         value_type_ const observed = weaker_().fetch_min(operand, order);
         notify_(order);
@@ -5579,7 +5581,7 @@ struct wasm_atomic_ref {
 
     value_type_ fetch_add_if_at_most(value_type_ operand, value_type_ limit,
                                      std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         value_type_ const observed = weaker_().fetch_add_if_at_most(operand, limit, order);
         notify_(order);
@@ -5587,7 +5589,7 @@ struct wasm_atomic_ref {
     }
     value_type_ fetch_add_if_at_least(value_type_ operand, value_type_ floor,
                                       std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         value_type_ const observed = weaker_().fetch_add_if_at_least(operand, floor, order);
         notify_(order);
@@ -5595,7 +5597,7 @@ struct wasm_atomic_ref {
     }
     value_type_ fetch_sub_if_at_least(value_type_ operand, value_type_ floor,
                                       std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         value_type_ const observed = weaker_().fetch_sub_if_at_least(operand, floor, order);
         notify_(order);
@@ -5603,64 +5605,64 @@ struct wasm_atomic_ref {
     }
 
     void store_add(value_type_ operand, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         weaker_().store_add(operand, order);
         notify_(order);
     }
     void store_sub(value_type_ operand, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         weaker_().store_sub(operand, order);
         notify_(order);
     }
     void set_bits(value_type_ bits, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         weaker_().set_bits(bits, order);
         notify_(order);
     }
     void clear_bits(value_type_ bits, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         weaker_().clear_bits(bits, order);
         notify_(order);
     }
     void flip_bits(value_type_ bits, std::memory_order order = std::memory_order_release) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         weaker_().flip_bits(bits, order);
         notify_(order);
     }
     bool fetch_test_and_set_bit(unsigned bit, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         bool const was_set = weaker_().fetch_test_and_set_bit(bit, order);
         notify_(order);
         return was_set;
     }
     bool fetch_test_and_reset_bit(unsigned bit, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         bool const was_set = weaker_().fetch_test_and_reset_bit(bit, order);
         notify_(order);
         return was_set;
     }
     bool fetch_test_and_flip_bit(unsigned bit, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_>
+        requires an_atomic_integer<value_type_>
     {
         bool const was_set = weaker_().fetch_test_and_flip_bit(bit, order);
         notify_(order);
         return was_set;
     }
     void store_max(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_> || atomic_float<value_type_>
+        requires an_atomic_integer<value_type_> || an_atomic_float<value_type_>
     {
         weaker_().store_max(operand, order);
         notify_(order);
     }
     void store_min(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires atomic_integer<value_type_> || atomic_float<value_type_>
+        requires an_atomic_integer<value_type_> || an_atomic_float<value_type_>
     {
         weaker_().store_min(operand, order);
         notify_(order);

@@ -1527,7 +1527,7 @@ struct symmetric_allocation_result {
  *  on the absent @c bytes member.
  */
 template <typename allocator_type_>
-concept has_sized_allocate_at_least =
+concept a_page_reporting_allocator =
     requires(allocator_type_ &allocator) { allocator.allocate_at_least(std::size_t {}).bytes; };
 
 #pragma endregion Pool Vocabulary
@@ -1853,7 +1853,7 @@ class dynamic_padded_array {
         // `std::allocator` cannot, so take exactly `total` and remember that as the size to free.
         char *raw = nullptr;
         std::size_t bytes = 0;
-        if constexpr (has_sized_allocate_at_least<raw_allocator_t>) {
+        if constexpr (a_page_reporting_allocator<raw_allocator_t>) {
             auto new_result = allocator_.allocate_at_least(total);
             if (!new_result) return status_t::bad_alloc_k;
             raw = new_result.ptr;
@@ -2634,16 +2634,16 @@ struct broadcast_join {
 
 /** A @c for_threads fork: @c noexcept, and handed either a @c thread_in_domain or a bare index. */
 template <typename fork_type_, typename index_type_ = std::size_t>
-concept is_thread_callback = std::is_nothrow_invocable_r_v<void, fork_type_, thread_in_domain<index_type_>> ||
-                             std::is_nothrow_invocable_r_v<void, fork_type_, index_type_>;
+concept a_thread_callback = std::is_nothrow_invocable_r_v<void, fork_type_, thread_in_domain<index_type_>> ||
+                            std::is_nothrow_invocable_r_v<void, fork_type_, index_type_>;
 
 /** A @c for_n fork: @c noexcept, handed a task index and its @c thread_in_domain. */
 template <typename fork_type_, typename index_type_ = std::size_t>
-concept is_task_callback = std::is_nothrow_invocable_r_v<void, fork_type_, index_type_, thread_in_domain<index_type_>>;
+concept a_task_callback = std::is_nothrow_invocable_r_v<void, fork_type_, index_type_, thread_in_domain<index_type_>>;
 
 /** A @c for_slices fork: @c noexcept, handed a @c tasks_range and its @c thread_in_domain. */
 template <typename fork_type_, typename index_type_ = std::size_t>
-concept is_slice_callback =
+concept a_slice_callback =
     std::is_nothrow_invocable_r_v<void, fork_type_, tasks_range<index_type_>, thread_in_domain<index_type_>>;
 #pragma endregion Callback Concepts
 
@@ -2652,7 +2652,7 @@ concept is_slice_callback =
 /**
  *  @brief A zero-setup thread-pool that runs every task on the calling thread.
  *
- *  A drop-in @b serial executor - it satisfies @c is_pool and @c is_unsafe_pool and offers the same
+ *  A drop-in @b serial executor - it satisfies @c a_pool and @c an_unsafe_pool and offers the same
  *  scheduling surface as @c flat_pool, namely @c for_threads, @c for_n, @c for_n_dynamic and
  *  @c for_slices, but with one thread on one compute domain, no @c spawn, and no allocation.
  *  @c unsafe_for_threads runs the fork synchronously as thread 0; everything else composes through
@@ -2678,7 +2678,7 @@ struct dummy_pool_t {
         return 0;
     }
 
-    template <is_thread_callback<index_t> fork_type_>
+    template <a_thread_callback<index_t> fork_type_>
     generation_t unsafe_for_threads(fork_type_ &fork) noexcept {
         fork(thread_index_t {0});
         return 1; // ! Tokens are always odd; the work already ran
@@ -2687,20 +2687,20 @@ struct dummy_pool_t {
     void unsafe_join() noexcept {}
     bool is_complete([[maybe_unused]] generation_t generation) const noexcept { return true; }
 
-    template <is_thread_callback<index_t> fork_type_ = dummy_lambda_t>
+    template <a_thread_callback<index_t> fork_type_ = dummy_lambda_t>
     broadcast_join<dummy_pool_t, fork_type_> for_threads(fork_type_ &&fork) noexcept {
         return {*this, std::forward<fork_type_>(fork)};
     }
-    template <is_slice_callback<index_t> fork_type_ = dummy_lambda_t>
+    template <a_slice_callback<index_t> fork_type_ = dummy_lambda_t>
     broadcast_join<dummy_pool_t, invoke_for_slices<fork_type_, index_t>> for_slices(index_t n,
                                                                                     fork_type_ &&fork) noexcept {
         return {*this, {n, threads_count(), std::forward<fork_type_>(fork)}};
     }
-    template <is_task_callback<index_t> fork_type_ = dummy_lambda_t>
+    template <a_task_callback<index_t> fork_type_ = dummy_lambda_t>
     broadcast_join<dummy_pool_t, invoke_for_n<fork_type_, index_t>> for_n(index_t n, fork_type_ &&fork) noexcept {
         return {*this, {n, threads_count(), std::forward<fork_type_>(fork)}};
     }
-    template <is_task_callback<index_t> fork_type_ = dummy_lambda_t>
+    template <a_task_callback<index_t> fork_type_ = dummy_lambda_t>
     broadcast_join<dummy_pool_t, invoke_for_n<fork_type_, index_t>> for_n_dynamic(index_t n,
                                                                                   fork_type_ &&fork) noexcept {
         return {*this, {n, threads_count(), std::forward<fork_type_>(fork)}};

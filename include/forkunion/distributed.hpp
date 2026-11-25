@@ -546,7 +546,7 @@ struct colocated_pool {
      *  @note Even in the @c caller_exclusive_k mode, can be called from just one thread!
      *  @sa For advanced resource management, consider @c unsafe_for_threads and @c unsafe_join.
      */
-    template <is_thread_callback<index_t> fork_type_>
+    template <a_thread_callback<index_t> fork_type_>
     broadcast_join<colocated_pool, fork_type_> for_threads(fork_type_ &&fork) noexcept {
         return {*this, std::forward<fork_type_>(fork)};
     }
@@ -674,7 +674,7 @@ struct colocated_pool {
      *  @param[in] n The total length of the range to split between threads.
      *  @param[in] fork The callback object, receiving @b tasks_range_t and @b thread_in_domain_t.
      */
-    template <is_slice_callback<index_t> fork_type_ = dummy_lambda_t>
+    template <a_slice_callback<index_t> fork_type_ = dummy_lambda_t>
     broadcast_join<colocated_pool, invoke_for_slices<fork_type_, index_t>> //
     for_slices(index_t const n, fork_type_ &&fork) noexcept {
 
@@ -692,7 +692,7 @@ struct colocated_pool {
      *  @sa for_n_dynamic for a more dynamic workload.
      *  @sa for_slices if you prefer to receive workload slices over individual indices.
      */
-    template <is_task_callback<index_t> fork_type_ = dummy_lambda_t>
+    template <a_task_callback<index_t> fork_type_ = dummy_lambda_t>
     broadcast_join<colocated_pool, invoke_for_n<fork_type_, index_t>> //
     for_n(index_t const n, fork_type_ &&fork) noexcept {
 
@@ -705,7 +705,7 @@ struct colocated_pool {
      *  @param[in] fork The callback object, receiving a task index and a @b thread_in_domain_t.
      *  @sa for_n for a more "balanced" evenly-splittable workload.
      */
-    template <is_task_callback<index_t> fork_type_ = dummy_lambda_t>
+    template <a_task_callback<index_t> fork_type_ = dummy_lambda_t>
     broadcast_join<colocated_pool, invoke_for_n_dynamic<colocated_pool, fork_type_, index_t>> //
     for_n_dynamic(index_t const n, fork_type_ &&fork) noexcept {
 
@@ -723,7 +723,7 @@ struct colocated_pool {
      *      refused it: another dispatch runs, another caller's or the one this call runs inside.
      *  @sa Use in conjunction with @c unsafe_join.
      */
-    template <is_thread_callback<index_t> fork_type_>
+    template <a_thread_callback<index_t> fork_type_>
     generation_t unsafe_for_threads(fork_type_ &fork) noexcept {
         assert(threads_count() != 0 && "Thread pool not initialized");
         // Thread 0 runs code only inside a slice, still holding its own unit of the countdown
@@ -1596,7 +1596,7 @@ struct distributed_pool {
      *  @note Even in the @c caller_exclusive_k mode, can be called from just one thread!
      *  @sa For advanced resource management, consider @c unsafe_for_threads and @c unsafe_join.
      */
-    template <is_thread_callback<index_t> fork_type_>
+    template <a_thread_callback<index_t> fork_type_>
     broadcast_join<distributed_pool, fork_type_> for_threads(fork_type_ &&fork) noexcept {
         return {*this, std::forward<fork_type_>(fork)};
     }
@@ -1657,7 +1657,7 @@ struct distributed_pool {
      *  @param[in] n The total length of the range to split between threads.
      *  @param[in] fork The callback, receiving a @b tasks_range_t and a @b thread_in_domain_t.
      */
-    template <is_slice_callback<index_t> fork_type_ = dummy_lambda_t>
+    template <a_slice_callback<index_t> fork_type_ = dummy_lambda_t>
     broadcast_join<distributed_pool, invoke_distributed_for_slices<distributed_pool, fork_type_, index_t>> //
     for_slices(index_t const n, fork_type_ &&fork) noexcept {
 
@@ -1675,7 +1675,7 @@ struct distributed_pool {
      *  @sa for_n_dynamic for a more dynamic workload.
      *  @sa for_slices if you prefer to receive workload slices over individual indices.
      */
-    template <is_task_callback<index_t> fork_type_ = dummy_lambda_t>
+    template <a_task_callback<index_t> fork_type_ = dummy_lambda_t>
     broadcast_join<distributed_pool, invoke_distributed_for_n<distributed_pool, fork_type_, index_t>> //
     for_n(index_t const n, fork_type_ &&fork) noexcept {
 
@@ -1688,7 +1688,7 @@ struct distributed_pool {
      *  @param[in] fork The callback object, receiving a task index and a @b thread_in_domain_t.
      *  @sa for_n for a more "balanced" evenly-splittable workload.
      */
-    template <is_task_callback<index_t> fork_type_ = dummy_lambda_t>
+    template <a_task_callback<index_t> fork_type_ = dummy_lambda_t>
     broadcast_join<distributed_pool, invoke_distributed_for_n_dynamic<distributed_pool, fork_type_, index_t>> //
     for_n_dynamic(index_t const n, fork_type_ &&fork) noexcept {
 
@@ -1706,7 +1706,7 @@ struct distributed_pool {
      *      refused it while another dispatch runs, another caller's or the one this call is in.
      *  @sa Use in conjunction with @c unsafe_join.
      */
-    template <is_thread_callback<index_t> fork_type_>
+    template <a_thread_callback<index_t> fork_type_>
     generation_t unsafe_for_threads(fork_type_ &fork) noexcept {
         assert(colocations_ && "Thread pools must be initialized before broadcasting");
 
@@ -1946,9 +1946,9 @@ struct distributed_pool {
 using colocated_pool_t = colocated_pool<>;
 using distributed_pool_t = distributed_pool<>;
 
-static_assert(is_unsafe_pool<flat_pool_t> && is_unsafe_pool<colocated_pool_t>,
+static_assert(an_unsafe_pool<flat_pool_t> && an_unsafe_pool<colocated_pool_t>,
               "These thread pools must be flexible and support unsafe operations");
-static_assert(is_pool<flat_pool_t> && is_pool<colocated_pool_t> && is_pool<distributed_pool_t>,
+static_assert(a_pool<flat_pool_t> && a_pool<colocated_pool_t> && a_pool<distributed_pool_t>,
               "These thread pools must be fully compatible with the high-level APIs");
 
 #pragma endregion Distributed Pool

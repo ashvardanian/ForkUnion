@@ -1415,7 +1415,7 @@ struct win_group_class_cell_t {
  *      we probe the member itself. Older SDKs model a node as a single group, read by the fallback.
  */
 template <typename numa_relationship_type_>
-concept win_numa_has_group_masks = requires(numa_relationship_type_ &node) { node.GroupMasks; };
+concept a_multi_group_numa_relationship = requires(numa_relationship_type_ &node) { node.GroupMasks; };
 
 /**
  *  @brief Invokes @p visitor with @b (group,mask) for every processor group a NUMA @p node owns.
@@ -1425,7 +1425,7 @@ concept win_numa_has_group_masks = requires(numa_relationship_type_ &node) { nod
  */
 template <typename numa_relationship_type_, typename visitor_type_>
 inline void win_numa_for_each_group(numa_relationship_type_ const &node, visitor_type_ &&visitor) noexcept {
-    if constexpr (win_numa_has_group_masks<numa_relationship_type_>) {
+    if constexpr (a_multi_group_numa_relationship<numa_relationship_type_>) {
         if (node.GroupCount == 0) return visitor(node.GroupMask.Group, node.GroupMask.Mask);
         for (WORD g = 0; g < node.GroupCount; ++g) visitor(node.GroupMasks[g].Group, node.GroupMasks[g].Mask);
     }
