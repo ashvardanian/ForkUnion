@@ -6,8 +6,10 @@
  *  @note Included by <tt>\<forkunion.hpp\></tt>; not meant to be included on its own.
  */
 #pragma once
-#include "types.hpp"
-#include "topology.hpp" // `destructive_interference_bytes` - the stride `spawn` pads cells by
+#include "forkunion/types.hpp"
+#include "forkunion/topology.hpp"   // `destructive_interference_bytes` - the stride `spawn` pads cells by
+#include "forkunion/allocators.hpp" // `portable_aligned_allocator`
+#include "forkunion/atomics.hpp"    // `standard_atomic_ref`
 
 namespace ashvardanian {
 namespace forkunion {
