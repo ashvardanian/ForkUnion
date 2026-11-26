@@ -505,6 +505,11 @@ Its implementations generally have 2 executable paths:
 
 On Linux, the latter translates to ["futex"](https://en.wikipedia.org/wiki/Futex) ["system calls"](https://en.wikipedia.org/wiki/System_call), which is expensive.
 
+`fair_mutex` in `forkunion/locks.hpp` reaches that slow path only after a short spin.
+It is a ticket lock: callers enter in the order they arrived, wait through one of the [busy-waiting](#busy-waiting) wrappers, and park on a futex after about 64 capped waits; `unlock` makes the system call only when someone parked.
+`fair_mutex_t` takes `preferred_yield_t` and `preferred_atomic_ref`, a unit compiled per CPU class names `fair_mutex<waiter, reference>`, and both work with `std::lock_guard` and `std::unique_lock`.
+Anything that waits for a lock takes it, while `spin_mutex_t` is left for try-only claims.
+
 ### Memory Allocations
 
 C++ has rich functionality for concurrent applications, like `std::future`, `std::packaged_task`, `std::function`, `std::queue`, `std::condition_variable`, and so on.

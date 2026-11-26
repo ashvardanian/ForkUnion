@@ -186,6 +186,7 @@ Only `include/forkunion/types.hpp` reads the operating-system predefines, like `
 ## Layers
 
 A file never includes both a library's SDK umbrella `<X/X.hpp>` and its native umbrella `<X.hpp>`, for this library and every sibling, and nothing under `include/` includes a header that resolves under `cpp/`; C headers are the ABI every SDK sits on, so they are free everywhere. `.githooks/pre-commit` refuses both.
+A try-only claim is an atomic bit or `fu::spin_mutex_t`, anything that waits is `fu::fair_mutex_t` from `<forkunion/locks.hpp>`, and ForkUnion holds no reader-writer gate yet; `.githooks/pre-commit` refuses any other new lock, so ask first.
 
 ## Commits
 

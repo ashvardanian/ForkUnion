@@ -29,6 +29,7 @@
 #include <format>          // `std::format_to`, `std::format_string`
 #include <functional>      // `std::invoke`
 #include <limits>          // `std::numeric_limits`
+#include <mutex>           // `std::lock_guard`, `std::unique_lock`
 #include <random>          // `std::random_device`
 #include <regex>           // `std::regex`, `std::regex_search`
 #include <source_location> // `std::source_location`
@@ -42,7 +43,8 @@
 
 /*  @c backtrace is glibc or Apple only; Bionic, FreeBSD and musl ship `<execinfo.h>` without it. */
 #if FORKUNION_OS_POSIX_
-#include <unistd.h> // `::write`, `STDERR_FILENO`
+#include <sys/resource.h> // `::getrusage`
+#include <unistd.h>       // `::write`, `STDERR_FILENO`
 #if (FORKUNION_HAS_GLIBC_ || FORKUNION_OS_APPLE_) && __has_include(<execinfo.h>)
 #include <execinfo.h> // `::backtrace`, `::backtrace_symbols_fd`
 #define FORKUNION_TEST_WITH_BACKTRACE_ 1
@@ -2371,6 +2373,121 @@ static case_result_t test_waiter_waits_until_changed() noexcept {
     return {};
 }
 
+/** @p waiter_type_, which also counts the callers that waited: a caller waits only once it holds a
+ *  ticket, and every @c lock makes its own waiter, so its first turn counts its caller once. */
+template <typename waiter_type_>
+struct reporting_waiter : waiter_type_ {
+
+    /** Callers known to hold a ticket, reset by the test before each queue it builds. */
+    static inline std::atomic<std::size_t> drawn {0};
+
+    /** Turns this caller's waiter took. */
+    std::size_t turns = 0;
+
+    template <typename... arguments_types_>
+    void operator()(arguments_types_ &&...arguments) noexcept {
+        if (turns++ == 0) drawn.fetch_add(1, std::memory_order_release);
+        waiter_type_::operator()(std::forward<arguments_types_>(arguments)...);
+    }
+};
+
+#if FORKUNION_OS_POSIX_
+
+/** CPU time the whole process has spent, user and system, in microseconds. */
+static std::int64_t process_cpu_micros() noexcept {
+    ::rusage usage {};
+    ::getrusage(RUSAGE_SELF, &usage);
+    return (usage.ru_utime.tv_sec + usage.ru_stime.tv_sec) * std::int64_t {1'000'000} + usage.ru_utime.tv_usec +
+           usage.ru_stime.tv_usec;
+}
+#endif
+
+/**
+ *  @brief A fair mutex on every core admits callers in the order they drew tickets, one at a time,
+ *      and a caller kept waiting parks rather than spins.
+ *
+ *  Callers queue one by one behind a holder, each drawing its ticket before the next arrives, and
+ *  must enter in that order. Then every core contends, half its rounds through @c try_lock, and
+ *  each holder checks it is alone. Last, a holder sleeps with every other thread queued, and once
+ *  they parked, the process must spend under half of a 50 ms window on CPU, where spinning waiters
+ *  would burn all of it each.
+ */
+template <typename waiter_type_, template <typename> class atomic_ref_>
+static case_result_t test_fair_mutex_serves_in_order() noexcept {
+    if ((waiter_type_::capability_k | atomic_ref_<std::uint32_t>::capabilities_k) & ~fu::runtime_capabilities())
+        return case_result_t::skipped("needs waiter_type_::capability_k and atomic_ref_::capabilities_k");
+    using reporting_t = reporting_waiter<waiter_type_>;
+    std::atomic<std::size_t> &drawn = reporting_t::drawn;
+    std::size_t const threads = fu::max_of(machine_topology().logical_cores_count(), std::size_t {2});
+    fu::flat_pool_t pool;
+    if (!expect_true(fu::succeeded(pool.spawn(threads)))) return {};
+
+    fu::fair_mutex<reporting_t, atomic_ref_> ordered;
+    drawn.store(0, std::memory_order_relaxed);
+    std::vector<std::size_t> entries;
+    entries.reserve(threads);
+    pool.for_threads([&](std::size_t const thread) noexcept {
+        if (thread == 0) {
+            ordered.lock();
+            drawn.store(1, std::memory_order_release);
+            expect_true(spin_until([&] { return drawn.load(std::memory_order_acquire) == threads; }));
+        }
+        else {
+            if (!expect_true(spin_until([&] { return drawn.load(std::memory_order_acquire) == thread; }))) return;
+            ordered.lock();
+        }
+        entries.push_back(thread);
+        ordered.unlock();
+    });
+    if (expect_equal(entries.size(), threads))
+        for (std::size_t thread = 0; thread != threads; ++thread) expect_equal(entries[thread], thread);
+
+    fu::fair_mutex<waiter_type_, atomic_ref_> contended;
+    std::size_t const rounds = scaled_iterations(1'000);
+    std::size_t guarded = 0;
+    std::atomic<std::size_t> holders {0}, overlaps {0};
+    pool.for_threads([&](std::size_t) noexcept {
+        for (std::size_t round = 0; round != rounds; ++round) {
+            std::unique_lock guard(contended, std::defer_lock);
+            if (round % 2 == 0 || !guard.try_lock()) guard.lock();
+            if (holders.fetch_add(1, std::memory_order_relaxed) != 0) overlaps.fetch_add(1, std::memory_order_relaxed);
+            ++guarded;
+            holders.fetch_sub(1, std::memory_order_relaxed);
+        }
+    });
+    expect_equal(guarded, threads * rounds); // ? No increment was lost to a second holder
+    expect_equal(overlaps.load(), 0u);
+
+#if FORKUNION_OS_POSIX_
+    if constexpr (!fu::os_waits_on_words_k) return case_result_t::skipped("needs fu::os_waits_on_words_k");
+    constexpr std::chrono::milliseconds hold_k {50};
+    fu::fair_mutex<reporting_t, atomic_ref_> parking;
+    std::int64_t spent_micros = 0;
+    drawn.store(0, std::memory_order_relaxed);
+    pool.for_threads([&](std::size_t const thread) noexcept {
+        if (thread == 0) {
+            std::lock_guard lock(parking);
+            drawn.store(1, std::memory_order_release);
+            if (!expect_true(spin_until([&] { return drawn.load(std::memory_order_acquire) == threads; }))) return;
+            std::this_thread::sleep_for(hold_k / 5); // ? Lets the waiters spend their spin budgets and park
+            std::int64_t const before = process_cpu_micros();
+            std::this_thread::sleep_for(hold_k);
+            spent_micros = process_cpu_micros() - before;
+            return;
+        }
+        if (!expect_true(spin_until([&] { return drawn.load(std::memory_order_acquire) != 0; }))) return;
+        std::lock_guard lock(parking);
+    });
+    std::int64_t const window_micros = std::chrono::duration_cast<std::chrono::microseconds>(hold_k).count();
+    if (!expect_true(spent_micros < window_micros / 2))
+        std::fprintf(stderr, "  %zu waiters spent %lld us of CPU over a %lld us hold\n", threads - 1,
+                     static_cast<long long>(spent_micros), static_cast<long long>(window_micros));
+    return {};
+#else
+    return case_result_t::skipped("needs getrusage");
+#endif
+}
+
 #else
 
 /** The references need the library's @c std::atomic_ref and @c std::bit_cast; say so rather than
@@ -2483,6 +2600,88 @@ int main(int argc, char **argv) {
 #endif
 #if FORKUNION_TARGET_WASM_WAIT
     run_test_case("test_waiter_waits_until_changed<fu::wasm_wait_t>", test_waiter_waits_until_changed<fu::wasm_wait_t>);
+#endif
+    run_test_case("test_fair_mutex_serves_in_order<fu::standard_yield_t, fu::standard_atomic_ref>",
+                  test_fair_mutex_serves_in_order<fu::standard_yield_t, fu::standard_atomic_ref>);
+#if FORKUNION_TARGET_X86_PAUSE
+    run_test_case("test_fair_mutex_serves_in_order<fu::x86_pause_t, fu::standard_atomic_ref>",
+                  test_fair_mutex_serves_in_order<fu::x86_pause_t, fu::standard_atomic_ref>);
+#endif
+#if FORKUNION_TARGET_X86_TPAUSE
+    run_test_case("test_fair_mutex_serves_in_order<fu::x86_tpause_t, fu::standard_atomic_ref>",
+                  test_fair_mutex_serves_in_order<fu::x86_tpause_t, fu::standard_atomic_ref>);
+#endif
+#if FORKUNION_TARGET_ARM64_YIELD
+    run_test_case("test_fair_mutex_serves_in_order<fu::arm64_yield_t, fu::standard_atomic_ref>",
+                  test_fair_mutex_serves_in_order<fu::arm64_yield_t, fu::standard_atomic_ref>);
+#endif
+#if FORKUNION_TARGET_ARM64_WFE
+    run_test_case("test_fair_mutex_serves_in_order<fu::arm64_wfe_t, fu::standard_atomic_ref>",
+                  test_fair_mutex_serves_in_order<fu::arm64_wfe_t, fu::standard_atomic_ref>);
+#endif
+#if FORKUNION_TARGET_ARM64_WFET
+    run_test_case("test_fair_mutex_serves_in_order<fu::arm64_wfet_t, fu::standard_atomic_ref>",
+                  test_fair_mutex_serves_in_order<fu::arm64_wfet_t, fu::standard_atomic_ref>);
+#endif
+#if FORKUNION_TARGET_RISCV64_PAUSE
+    run_test_case("test_fair_mutex_serves_in_order<fu::riscv64_pause_t, fu::standard_atomic_ref>",
+                  test_fair_mutex_serves_in_order<fu::riscv64_pause_t, fu::standard_atomic_ref>);
+#endif
+#if FORKUNION_TARGET_RISCV64_WRS
+    run_test_case("test_fair_mutex_serves_in_order<fu::riscv64_wrs_t, fu::standard_atomic_ref>",
+                  test_fair_mutex_serves_in_order<fu::riscv64_wrs_t, fu::standard_atomic_ref>);
+#endif
+#if FORKUNION_TARGET_PPC64_YIELD
+    run_test_case("test_fair_mutex_serves_in_order<fu::ppc64_yield_t, fu::standard_atomic_ref>",
+                  test_fair_mutex_serves_in_order<fu::ppc64_yield_t, fu::standard_atomic_ref>);
+#endif
+#if FORKUNION_TARGET_PPC64_PAUSE
+    run_test_case("test_fair_mutex_serves_in_order<fu::ppc64_pause_t, fu::standard_atomic_ref>",
+                  test_fair_mutex_serves_in_order<fu::ppc64_pause_t, fu::standard_atomic_ref>);
+#endif
+#if FORKUNION_TARGET_WASM_WAIT
+    run_test_case("test_fair_mutex_serves_in_order<fu::wasm_wait_t, fu::standard_atomic_ref>",
+                  test_fair_mutex_serves_in_order<fu::wasm_wait_t, fu::standard_atomic_ref>);
+#endif
+#if FORKUNION_ARCH_X8664_ && FORKUNION_HAS_INLINE_ASM_
+    run_test_case("test_fair_mutex_serves_in_order<fu::standard_yield_t, fu::x86_atomic_ref>",
+                  test_fair_mutex_serves_in_order<fu::standard_yield_t, fu::x86_atomic_ref>);
+#endif
+#if FORKUNION_TARGET_X86_CMPCCXADD
+    run_test_case("test_fair_mutex_serves_in_order<fu::standard_yield_t, fu::x86_cmpccxadd_atomic_ref>",
+                  test_fair_mutex_serves_in_order<fu::standard_yield_t, fu::x86_cmpccxadd_atomic_ref>);
+#endif
+#if FORKUNION_TARGET_X86_RAOINT
+    run_test_case("test_fair_mutex_serves_in_order<fu::standard_yield_t, fu::x86_raoint_atomic_ref>",
+                  test_fair_mutex_serves_in_order<fu::standard_yield_t, fu::x86_raoint_atomic_ref>);
+#endif
+#if FORKUNION_TARGET_ARM64_LSE
+    run_test_case("test_fair_mutex_serves_in_order<fu::standard_yield_t, fu::arm64_lse_atomic_ref>",
+                  test_fair_mutex_serves_in_order<fu::standard_yield_t, fu::arm64_lse_atomic_ref>);
+#endif
+#if FORKUNION_TARGET_ARM64_RCPC
+    run_test_case("test_fair_mutex_serves_in_order<fu::standard_yield_t, fu::arm64_rcpc_atomic_ref>",
+                  test_fair_mutex_serves_in_order<fu::standard_yield_t, fu::arm64_rcpc_atomic_ref>);
+#endif
+#if FORKUNION_TARGET_RISCV64_ATOMIC
+    run_test_case("test_fair_mutex_serves_in_order<fu::standard_yield_t, fu::riscv64_atomic_ref>",
+                  test_fair_mutex_serves_in_order<fu::standard_yield_t, fu::riscv64_atomic_ref>);
+#endif
+#if FORKUNION_TARGET_RISCV64_ZACAS
+    run_test_case("test_fair_mutex_serves_in_order<fu::standard_yield_t, fu::riscv64_zacas_atomic_ref>",
+                  test_fair_mutex_serves_in_order<fu::standard_yield_t, fu::riscv64_zacas_atomic_ref>);
+#endif
+#if FORKUNION_TARGET_RISCV64_ZABHA
+    run_test_case("test_fair_mutex_serves_in_order<fu::standard_yield_t, fu::riscv64_zabha_atomic_ref>",
+                  test_fair_mutex_serves_in_order<fu::standard_yield_t, fu::riscv64_zabha_atomic_ref>);
+#endif
+#if FORKUNION_TARGET_PPC64_AMO
+    run_test_case("test_fair_mutex_serves_in_order<fu::standard_yield_t, fu::ppc64_amo_atomic_ref>",
+                  test_fair_mutex_serves_in_order<fu::standard_yield_t, fu::ppc64_amo_atomic_ref>);
+#endif
+#if FORKUNION_TARGET_WASM_WAIT
+    run_test_case("test_fair_mutex_serves_in_order<fu::standard_yield_t, fu::wasm_atomic_ref>",
+                  test_fair_mutex_serves_in_order<fu::standard_yield_t, fu::wasm_atomic_ref>);
 #endif
 #else
     run_test_case("test_atomic_ref_keeps_its_contract", test_atomic_ref_keeps_its_contract);

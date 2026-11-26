@@ -2102,49 +2102,6 @@ struct is_cache_hints_functor {
                                   std::is_nothrow_invocable_v<hints_type_ &, void const *, prefetch_line_t>;
 };
 
-/**
- *  @brief A trivial minimalistic lock-free "mutex" implementation over a single
- *      @c std::atomic<bool>.
- *  @tparam micro_yield_type_ The type of the waiter to be used for busy-waiting.
- *  @tparam alignment_ The alignment of the mutex. Defaults to @c default_alignment_k.
- *
- *  The C++ standard would recommend using @c std::hardware_destructive_interference_size alignment,
- *  as well as @c std::atomic_flag::notify_one and @c std::this_thread::yield APIs, but our solution
- *  is better despite being more primitive.
- *
- *  A @c std::atomic<bool> is used rather than @c std::atomic_flag so the flag has an @b address a
- *  monitored waiter can arm: the lock loop is test-and-test-and-set, spinning on a plain load, so a
- *  monitored @c micro_yield sleeps the core until @c unlock's store to that line wakes it. On every
- *  platform we target @c std::atomic<bool> is lock-free, so the @c atomic_flag guarantee buys
- *  nothing. Compatible with STL unique locks.
- *
- *  @see Compatible with STL unique locks: https://en.cppreference.com/w/cpp/thread/unique_lock.html
- */
-template <typename micro_yield_type_ = standard_yield_t, std::size_t alignment_ = default_alignment_k>
-class spin_mutex {
-    using micro_yield_t = micro_yield_type_;
-    static constexpr std::size_t alignment_k = alignment_;
-    alignas(alignment_k) std::atomic<bool> flag_ {false};
-
-  public:
-    void lock() noexcept {
-        micro_yield_t micro_yield;
-        while (true) {
-            // Claim the lock with the only store in the loop, so a monitored waiter is woken once
-            // per `unlock` rather than by every contender's attempt.
-            if (!flag_.exchange(true, std::memory_order_acquire)) return;
-            // Contended: spin on a non-writing load until the line looks free, sleeping meanwhile.
-            while (flag_.load(std::memory_order_relaxed)) micro_yield(flag_, true, static_cast<std::size_t>(0));
-        }
-    }
-
-    /** @return true when the lock was free and is now held; contention, never an error. */
-    bool lock_if_free() noexcept { return !flag_.exchange(true, std::memory_order_acquire); }
-    void unlock() noexcept { flag_.store(false, std::memory_order_release); }
-};
-
-using spin_mutex_t = spin_mutex<>;
-
 #pragma endregion Wait Policies
 
 #pragma region Task Ranges

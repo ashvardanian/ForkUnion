@@ -10,6 +10,7 @@
 #include "forkunion/topology.hpp"   // `destructive_interference_bytes` - the stride `spawn` pads cells by
 #include "forkunion/allocators.hpp" // `portable_aligned_allocator`
 #include "forkunion/atomics.hpp"    // `standard_atomic_ref`
+#include "forkunion/locks.hpp"      // `spin_mutex`, the lock `make_mutex` hands out
 
 namespace ashvardanian {
 namespace forkunion {

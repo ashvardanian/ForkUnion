@@ -2,8 +2,8 @@
  *  @file verification/spin_mutex.pml
  *  @author Ash Vardanian
  *  @date September 11, 2026
- *  @brief Spin model of @c spin_mutex from `include/forkunion/types.hpp`: @c lock, @c lock_if_free
- *      and @c unlock over one flag.
+ *  @brief Spin model of @c spin_mutex in <tt>include/forkunion/locks.hpp</tt>: @c lock,
+ *      @c lock_if_free and @c unlock over one flag.
  *
  *  @c lock exchanges the flag to held with an acquire, and while it finds it held, waits on the
  *  flag with relaxed loads and a capped monitored wait; @c lock_if_free makes one such exchange and

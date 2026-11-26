@@ -8,7 +8,7 @@ Two tools, both open source and neither on the JVM: [Spin](https://spinroot.com)
 - `weak_memory_litmus/` is its calibration, one classic shape per file, each asserting the outcome RC11 forbids and expecting exactly RC11's verdicts.
 - `monitor_wait.pml` is a wait that can miss its wake-up: a waiter arms, re-checks the word, and blocks until a writer's `wake`, so a lost notify reads as `stuck`.
 - `check.sh` is the runner, and `genmc.hpp` the threads and the assertion a client takes from GenMC.
-- `flat_pool/`, `colocated_pool.pml`, `distributed_pool/`, `for_n_dynamic.pml`, `spin_mutex.pml`, `wait_until_changed.pml` and `standard_atomic_ref.cpp` check the pools, the waiters and the portable atomics, each file opening with what it checks.
+- `flat_pool/`, `colocated_pool.pml`, `distributed_pool/`, `for_n_dynamic.pml`, `spin_mutex.pml`, `fair_mutex.pml`, `wait_until_changed.pml` and `standard_atomic_ref.cpp` check the pools, the waiters and the portable atomics, each file opening with what it checks.
 
 ## Writing models
 
@@ -135,6 +135,7 @@ Where a model replays a finding, its `@verify` line links it.
 - The C shim's `fu_pool_unsafe_join` clears its callback slot only for the generation it published, or a stale join empties the live one's slot under a running worker: [`flat_pool/stale_join.pml`](flat_pool/stale_join.pml).
 - The epoch's dispatch release, the workers' pickup acquire, the last contributor's completion release and the join's acquire each carry the fork and its results, and the countdown's decrements acquire as well as release, or the last contributor reads a stale result, under RC11 and under IMM: [`flat_pool/`](flat_pool/).
 - `spin_mutex`'s `lock` and `lock_if_free` acquire and its `unlock` releases, or the next holder reads the last one's writes stale: [`spin_mutex.pml`](spin_mutex.pml).
+- `fair_mutex` admits holders in ticket order, and its `unlock` reads the parked count with a read-modify-write, since a load after the serving store can still read zero while a waiter's kernel re-check reads the old ticket, and that waiter sleeps through its turn: [`fair_mutex.pml`](fair_mutex.pml).
 - The loops behind `fetch_add_if_at_most` and `fetch_max` acquire even when they refuse, or a refused caller reads the winner's data stale, under RC11 and under IMM: [`standard_atomic_ref.cpp`](standard_atomic_ref.cpp).
 - The workers re-check the mood under a capped wait, which bounds a `nap`, `sleep` or `terminate` notice to one timeout; `terminate` re-releases the epoch after die, which wakes the workers asleep on it but not one arming after it: [`flat_pool/moods.pml`](flat_pool/moods.pml).
 - The epoch's width aliases at the debug widths, as the header prices: at a modulus of 2 a stale token names the live generation: [`flat_pool/polling.pml`](flat_pool/polling.pml).

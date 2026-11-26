@@ -15,6 +15,7 @@
 #include "topology.hpp"
 #include "flat.hpp"
 #include "allocators.hpp" // `domain_allocator_t`, `replicated_array`, `sharded_array`
+#include "forkunion/locks.hpp" // `spin_mutex`, the lock `make_mutex` hands out
 
 namespace ashvardanian {
 namespace forkunion {
