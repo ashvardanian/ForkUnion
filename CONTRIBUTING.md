@@ -183,6 +183,10 @@ Architectures are spelled `X8664`, `ARM64`, `RISCV64` and `WASM`.
 Only `include/forkunion/types.hpp` reads the operating-system predefines, like `__linux__` or `_WIN32`; compiler predefines, like `__clang__` or `_MSC_VER`, are tested directly.
 `defined(...)` appears only in a `!defined` default and in a guard that an `#error` follows.
 
+## Layers
+
+A file never includes both a library's SDK umbrella `<X/X.hpp>` and its native umbrella `<X.hpp>`, for this library and every sibling, and nothing under `include/` includes a header that resolves under `cpp/`; C headers are the ABI every SDK sits on, so they are free everywhere. `.githooks/pre-commit` refuses both.
+
 ## Commits
 
 `.githooks/commit-msg` checks every message:
