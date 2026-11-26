@@ -235,8 +235,6 @@ if (TARGET forkunion_shared)
     )
 endif ()
 
-add_subdirectory(cpp)
-
 # Static analysis tools
 find_program(FORKUNION_CPPCHECK_EXECUTABLE cppcheck)
 if (FORKUNION_CPPCHECK_EXECUTABLE)
@@ -279,6 +277,10 @@ if (BUILD_TESTING AND FORKUNION_BUILD_TEST)
     enable_testing()
     add_subdirectory(test)
 endif ()
+
+# After `enable_testing`, so the SDK's smoke test in `cpp/` registers with CTest.
+add_subdirectory(cpp)
+
 if (FORKUNION_BUILD_BENCH)
     add_subdirectory(bench)
 endif ()

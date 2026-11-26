@@ -10,3 +10,10 @@ target_include_directories(
 )
 target_link_libraries(forkunion_cpp INTERFACE forkunion::abi forkunion::static)
 target_compile_features(forkunion_cpp INTERFACE cxx_std_20)
+
+# The smoke test of the SDK, against the compiled pools a `forkunion::cpp` consumer links, never the native header.
+if (BUILD_TESTING AND FORKUNION_BUILD_TEST)
+    add_executable(forkunion_test_cpp test.cpp)
+    target_link_libraries(forkunion_test_cpp PRIVATE forkunion::cpp forkunion_warnings)
+    add_test(NAME forkunion_test_cpp COMMAND forkunion_test_cpp)
+endif ()
