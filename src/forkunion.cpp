@@ -71,13 +71,13 @@ struct pool_variants_t {
      *  instantiate, spelled out per shape. A missed entry cannot silently under-size the storage,
      *  since @c construct static-asserts every pool it places against these bounds. */
     using pool_traits_t = max_size_align< //
-#if FORKUNION_TARGET_X86_TPAUSE && FORKUNION_TARGET_X86_CLDEMOTE
+#if FORKUNION_TARGET_X8664_TPAUSE && FORKUNION_TARGET_X8664_CLDEMOTE
         fu::flat_pool<thread_allocator_t, fu::x86_tpause_t, fu::standard_atomic_ref, fu::x86_cache_hints_t>, //
 #endif
-#if FORKUNION_TARGET_X86_TPAUSE
+#if FORKUNION_TARGET_X8664_TPAUSE
         fu::flat_pool<thread_allocator_t, fu::x86_tpause_t, fu::standard_atomic_ref, fu::standard_cache_hints_t>, //
 #endif
-#if FORKUNION_TARGET_X86_PAUSE
+#if FORKUNION_TARGET_X8664_PAUSE
         fu::flat_pool<thread_allocator_t, fu::x86_pause_t, fu::standard_atomic_ref, fu::standard_cache_hints_t>, //
 #endif
 #if FORKUNION_TARGET_ARM64_WFET && FORKUNION_TARGET_ARM64_RCPC
@@ -115,15 +115,15 @@ struct pool_variants_t {
         // Single-compute-domain and whole-machine pools
         fu::colocated_pool<fu::standard_yield_t, fu::standard_atomic_ref, fu::standard_cache_hints_t>,   //
         fu::distributed_pool<fu::standard_yield_t, fu::standard_atomic_ref, fu::standard_cache_hints_t>, //
-#if FORKUNION_TARGET_X86_TPAUSE && FORKUNION_TARGET_X86_CLDEMOTE
+#if FORKUNION_TARGET_X8664_TPAUSE && FORKUNION_TARGET_X8664_CLDEMOTE
         fu::colocated_pool<fu::x86_tpause_t, fu::standard_atomic_ref, fu::x86_cache_hints_t>,   //
         fu::distributed_pool<fu::x86_tpause_t, fu::standard_atomic_ref, fu::x86_cache_hints_t>, //
 #endif
-#if FORKUNION_TARGET_X86_TPAUSE
+#if FORKUNION_TARGET_X8664_TPAUSE
         fu::colocated_pool<fu::x86_tpause_t, fu::standard_atomic_ref, fu::standard_cache_hints_t>,   //
         fu::distributed_pool<fu::x86_tpause_t, fu::standard_atomic_ref, fu::standard_cache_hints_t>, //
 #endif
-#if FORKUNION_TARGET_X86_PAUSE
+#if FORKUNION_TARGET_X8664_PAUSE
         fu::colocated_pool<fu::x86_pause_t, fu::standard_atomic_ref, fu::standard_cache_hints_t>,   //
         fu::distributed_pool<fu::x86_pause_t, fu::standard_atomic_ref, fu::standard_cache_hints_t>, //
 #endif
@@ -237,18 +237,18 @@ static auto select_pool([[maybe_unused]] fu::capabilities_t const bits, action_t
     // alongside it (Tremont, SPR, GNR - fused off on Alder/Raptor/Meteor client parts), so the
     // (pause + cldemote) cell has no silicon and is deliberately not offered. The newer x86
     // references change none of the pool's operations, so every x86 pool keeps the standard one.
-#if FORKUNION_TARGET_X86_TPAUSE && FORKUNION_TARGET_X86_CLDEMOTE
+#if FORKUNION_TARGET_X8664_TPAUSE && FORKUNION_TARGET_X8664_CLDEMOTE
     if (selects<fu::x86_tpause_t, fu::standard_atomic_ref, fu::x86_cache_hints_t>(bits))
         return action(
             pool_type_tag<
                 typename pool_for<kind_, fu::x86_tpause_t, fu::standard_atomic_ref, fu::x86_cache_hints_t>::type> {});
 #endif
-#if FORKUNION_TARGET_X86_TPAUSE
+#if FORKUNION_TARGET_X8664_TPAUSE
     if (selects<fu::x86_tpause_t, fu::standard_atomic_ref, fu::standard_cache_hints_t>(bits))
         return action(pool_type_tag<typename pool_for<kind_, fu::x86_tpause_t, fu::standard_atomic_ref,
                                                       fu::standard_cache_hints_t>::type> {});
 #endif
-#if FORKUNION_TARGET_X86_PAUSE
+#if FORKUNION_TARGET_X8664_PAUSE
     if (selects<fu::x86_pause_t, fu::standard_atomic_ref, fu::standard_cache_hints_t>(bits))
         return action(pool_type_tag<typename pool_for<kind_, fu::x86_pause_t, fu::standard_atomic_ref,
                                                       fu::standard_cache_hints_t>::type> {});

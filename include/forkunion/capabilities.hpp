@@ -160,7 +160,7 @@ inline std::uint64_t x86_now_tsc() noexcept {
 
 #endif // FORKUNION_ARCH_X8664_
 
-#if FORKUNION_TARGET_X86_PAUSE
+#if FORKUNION_TARGET_X8664_PAUSE
 
 /** On x86, hints a spin-wait so the core neither burns issue slots nor trips memory-order
  *  speculation. */
@@ -189,9 +189,9 @@ struct x86_pause_t {
     template <typename watched_type_>
     inline void notify_waiters(watched_type_ const &) const noexcept {}
 };
-#endif // FORKUNION_TARGET_X86_PAUSE
+#endif // FORKUNION_TARGET_X8664_PAUSE
 
-#if FORKUNION_TARGET_X86_TPAUSE
+#if FORKUNION_TARGET_X8664_TPAUSE
 
 /** @c UMWAIT sleep-depth control: bit 0 = 1 selects the shallow, fast-waking C0.1 state. */
 inline constexpr std::uint32_t x86_umwait_shallow_c01_k = 1;
@@ -376,7 +376,7 @@ struct x86_tpause_saturated_t {
     template <typename watched_type_>
     inline void notify_waiters(watched_type_ const &) const noexcept {}
 };
-#endif // FORKUNION_TARGET_X86_TPAUSE
+#endif // FORKUNION_TARGET_X8664_TPAUSE
 
 #if FORKUNION_TARGET_ARM64_YIELD
 
@@ -827,9 +827,9 @@ struct wasm_wait_t {
  *  unit names its waiter per CPU class instead. No compiler publishes a macro for @c WFxT, so the
  *  AArch64 monitored rung is reached only where the build vouches for it.
  */
-#if FORKUNION_TARGET_X86_TPAUSE
+#if FORKUNION_TARGET_X8664_TPAUSE
 using preferred_yield_t = x86_tpause_t;
-#elif FORKUNION_TARGET_X86_PAUSE
+#elif FORKUNION_TARGET_X8664_PAUSE
 using preferred_yield_t = x86_pause_t;
 #elif FORKUNION_TARGET_ARM64_WFET
 using preferred_yield_t = arm64_wfet_t;
@@ -851,7 +851,7 @@ using preferred_yield_t = wasm_wait_t;
 using preferred_yield_t = standard_yield_t;
 #endif
 
-#if FORKUNION_TARGET_X86_CLDEMOTE
+#if FORKUNION_TARGET_X8664_CLDEMOTE
 
 /**
  *  @brief x86 cache hints: @c CLDEMOTE toward the LLC, @c PREFETCHW for write-intent promotion,
@@ -885,7 +885,7 @@ struct x86_cache_hints_t {
 #endif
     }
 };
-#endif // FORKUNION_TARGET_X86_CLDEMOTE
+#endif // FORKUNION_TARGET_X8664_CLDEMOTE
 
 #if FORKUNION_TARGET_ARM64_DC_CVAC
 
@@ -995,7 +995,7 @@ struct riscv64_cbo_cache_hints_t {
 /*  One deterministic cache-hints policy per build, mirroring @c preferred_yield_t: the gate is the
  *  Layer-2 tri-state, never runtime silicon - everything a selected functor emits is trap-free
  *  wherever its gate holds, so no dispatch and no reporting bit ever guards an emission.  */
-#if FORKUNION_WITH_DEMOTE_CACHE_LINES && FORKUNION_TARGET_X86_CLDEMOTE
+#if FORKUNION_WITH_DEMOTE_CACHE_LINES && FORKUNION_TARGET_X8664_CLDEMOTE
 
 /** Both directions: @c CLDEMOTE demotes, @c PREFETCHW promotes. */
 using preferred_cache_hints_t = x86_cache_hints_t;

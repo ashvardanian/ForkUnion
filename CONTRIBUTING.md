@@ -2,6 +2,7 @@
 
 The [Testing & Benchmarking](https://github.com/ashvardanian/ForkUnion/blob/main/README.md#testing--benchmarking) section of the README lists the commands CI runs for C, C++, Rust, Zig and Mojo.
 Configuring the CMake build points `core.hooksPath` at `.githooks`, which arms the hooks below.
+`FORKUNION_BUILD_LIBRARIES` names the libraries: `forkunion_static` and `forkunion_shared` are always declared; on, the default for a top-level build, it builds them by default and installs them, and off, it builds them only for a target that links them.
 
 ## Test Suites
 
@@ -10,6 +11,7 @@ Configuring the CMake build points `core.hooksPath` at `.githooks`, which arms t
 Every language binding has one suite: `test/main.cpp` for the header, `test/main.c` for the `fu_*` C ABI, the `mod tests` blocks under `rust/forkunion/`, `test/main.mojo` for the Mojo binding, and `zig/` for Zig.
 A behaviour that several bindings check carries one stem in all of them: the Rust test name, `test_<stem>` in C, C++ and Mojo.
 Tests reach the library through its public surface; the one exception is listed under [Private Surface Waivers](#private-surface-waivers).
+Tests never read a library's internal layouts, and each family's oracle is the `<verb>_reference` beside it, never a serial kernel or a helper named `_oracle`, `_naive` or `_golden`.
 Checks never compile out: the C++ and C suites check with `expect_*`, never `assert`, and both open with `#undef NDEBUG // ! A test's oracle must stay live in every build`.
 The benchmarks never include `test/`, and neither tree uses a test or benchmark framework.
 The harness owns stdout; a case writes its diagnostics to stderr.
@@ -188,6 +190,13 @@ Only `include/forkunion/types.hpp` reads the operating-system predefines, like `
 A file never includes both a library's SDK umbrella `<X/X.hpp>` and its native umbrella `<X.hpp>`, for this library and every sibling, and nothing under `include/` includes a header that resolves under `cpp/`; C headers are the ABI every SDK sits on, so they are free everywhere. `.githooks/pre-commit` refuses both.
 A try-only claim is an atomic bit or `fu::spin_mutex_t`, anything that waits is `fu::fair_mutex_t` from `<forkunion/locks.hpp>`, and ForkUnion holds no reader-writer gate yet; `.githooks/pre-commit` refuses any other new lock, so ask first.
 
+Each library keeps its containers in `include/<lib>/*.hpp` behind its `::types` target, which links only the C ABI, carries no define, includes no kernel and calls nothing the library exports.
+ForkUnion and SmashTable define nothing for header-only builds, so their `::header` is also their container layer.
+Every operation one of a library's kernels backs is a verb under `cpp/`, which links the library, calls only `_best` exports and includes only C and `::types` headers.
+No relative header path sits in two of `c/`, `include/` and `cpp/`.
+A product's `include/` takes a sibling's `::types` and C headers, never its `cpp/` verbs, and no binding calls a `_serial` kernel.
+`.githooks/pre-commit` refuses each of these.
+
 ## Commits
 
 `.githooks/commit-msg` checks every message:
@@ -200,6 +209,7 @@ A try-only claim is an atomic bit or `fu::spin_mutex_t`, anything that waits is 
 Git's merge, `fixup!` and `squash!` titles are exempt from the title rules.
 A `Release: vX.Y.Z` title is exempt too, but its commit must stamp every version site, and no other commit may change `VERSION`.
 `.githooks/pre-commit` formats and judges the staged lines, and `.githooks/selftest` runs both hooks against their fixtures.
+Markdown and Rust doc comments never set two code spans side by side; name one in prose and keep one span, as `.githooks/pre-commit` checks.
 On a pull request, `.github/scripts/check-commits.sh` replays `commit-msg` over every commit and runs `pre-commit` over the whole range.
 
 ## Releases

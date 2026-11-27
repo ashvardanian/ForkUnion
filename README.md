@@ -295,12 +295,12 @@ Every all-caps name starts with the full project name, `FORKUNION_`.
 A trailing `_` marks a name as internal: it may change in any release, and nothing outside this repository may define or test it.
 A name without it is a public contract, either a switch you may set or a value you may read.
 
-| Family                   | Form                               | Example                      |
-| :----------------------- | :--------------------------------- | :--------------------------- |
-| ISA capability bit       | `FORKUNION_TARGET_<CAPABILITY>`    | `FORKUNION_TARGET_X86_PAUSE` |
-| Dispatch mode            | `FORKUNION_RUNTIME_DISPATCH`       |                              |
-| Optional facility        | `FORKUNION_WITH_[<OS>_]<FACILITY>` | `FORKUNION_WITH_TOPOLOGY`    |
-| Permission for a liberty | `FORKUNION_ALLOW_<LIBERTY>`        | `FORKUNION_ALLOW_UNSAFE`     |
+| Family                   | Form                               | Example                        |
+| :----------------------- | :--------------------------------- | :----------------------------- |
+| ISA capability bit       | `FORKUNION_TARGET_<CAPABILITY>`    | `FORKUNION_TARGET_X8664_PAUSE` |
+| Dispatch mode            | `FORKUNION_RUNTIME_DISPATCH`       |                                |
+| Optional facility        | `FORKUNION_WITH_[<OS>_]<FACILITY>` | `FORKUNION_WITH_TOPOLOGY`      |
+| Permission for a liberty | `FORKUNION_ALLOW_<LIBERTY>`        | `FORKUNION_ALLOW_UNSAFE`       |
 
 Every name in these families is always defined, as 0 or 1, and tested with `#if`.
 

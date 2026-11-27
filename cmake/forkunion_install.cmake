@@ -16,14 +16,17 @@ if (FORKUNION_INSTALL)
 
     # No `INCLUDES DESTINATION` here: `target_include_directories` above already declares the same
     # `$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>`, and naming it twice exports the path twice.
-    install(TARGETS forkunion_abi forkunion_cpp forkunion_header EXPORT forkunionTargets)
-    install(
-        TARGETS ${forkunion_libraries_}
-        EXPORT forkunionTargets # same export set
-        LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} # .so / .dylib
-        ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR} # .a
-        RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} # .dll on Windows
-    )
+    install(TARGETS forkunion_abi forkunion_header EXPORT forkunionTargets)
+    # The SDK links the archive, so it installs only beside the libraries.
+    if (FORKUNION_BUILD_LIBRARIES)
+        install(
+            TARGETS forkunion_cpp ${forkunion_libraries_}
+            EXPORT forkunionTargets # same export set
+            LIBRARY DESTINATION ${CMAKE_INSTALL_LIBDIR} # .so / .dylib
+            ARCHIVE DESTINATION ${CMAKE_INSTALL_LIBDIR} # .a
+            RUNTIME DESTINATION ${CMAKE_INSTALL_BINDIR} # .dll on Windows
+        )
+    endif ()
 
     # Export config files for find_package
     include(CMakePackageConfigHelpers)
@@ -48,7 +51,9 @@ if (FORKUNION_INSTALL)
         NAMESPACE forkunion::
         DESTINATION ${CMAKE_INSTALL_LIBDIR}/cmake/forkunion
     )
+endif ()
 
+if (FORKUNION_INSTALL AND FORKUNION_BUILD_LIBRARIES)
     # A `.pc` for the consumers CMake never reaches. Must follow the two probes above: `configure_file` substitutes now,
     # unlike `install(EXPORT)`, which writes at generate time and so tolerates a link interface declared later. Spelling
     # the prefix against `${pcfiledir}` keeps it correct after `cmake --install --prefix` moves the tree.

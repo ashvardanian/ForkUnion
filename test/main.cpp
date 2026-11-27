@@ -1144,6 +1144,25 @@ static void test_generation_inclusive_join_runs_the_caller_slice() noexcept {
     pool.unsafe_join(generation); // ? Idempotent: double-join must be a no-op
 }
 
+/** The dummy pool runs a C callback on the caller, as an empty @c pool_t does, and both of its
+ *  dispatch answers read through @c dispatched_status. */
+static void test_dummy_pool_runs_c_callbacks_on_the_caller() noexcept {
+
+    fu::dummy_pool_t pool;
+    expect_true(pool.get() == nullptr);
+    std::size_t visits = 0;
+    auto count_visit = [](fu_lambda_context_t context, std::size_t thread, std::size_t compute_domain) noexcept {
+        if (thread == 0 && compute_domain == 0) ++*static_cast<std::size_t *>(context);
+    };
+    fu_generation_t generation = 0;
+    expect_equal(pool.unsafe_for_threads(count_visit, &visits, generation), fu::status_t::success_k);
+    expect_equal(generation, fu_generation_t {1});
+    expect_equal(fu::dispatched_status(pool.for_threads([&](std::size_t) noexcept { ++visits; })),
+                 fu::status_t::success_k);
+    expect_equal(visits, std::size_t {2});
+    expect_equal(fu::dispatched_status(fu::status_t::contended_k), fu::status_t::contended_k);
+}
+
 /** Degenerate single-thread inclusive pool: the caller is the only contributor. */
 static void test_generation_on_a_lone_caller() noexcept {
     fu::flat_pool_t pool;
@@ -2516,11 +2535,11 @@ int main(int argc, char **argv) {
                   test_atomic_ref_keeps_its_contract<fu::x86_atomic_ref, std::uint8_t, std::uint16_t, std::uint32_t,
                                                      std::uint64_t>);
 #endif
-#if FORKUNION_TARGET_X86_CMPCCXADD
+#if FORKUNION_TARGET_X8664_CMPCCXADD
     run_test_case("test_atomic_ref_keeps_its_contract<fu::x86_cmpccxadd_atomic_ref, std::uint32_t, std::uint64_t>",
                   test_atomic_ref_keeps_its_contract<fu::x86_cmpccxadd_atomic_ref, std::uint32_t, std::uint64_t>);
 #endif
-#if FORKUNION_TARGET_X86_RAOINT
+#if FORKUNION_TARGET_X8664_RAOINT
     run_test_case("test_atomic_ref_keeps_its_contract<fu::x86_raoint_atomic_ref, std::uint32_t, std::uint64_t>",
                   test_atomic_ref_keeps_its_contract<fu::x86_raoint_atomic_ref, std::uint32_t, std::uint64_t>);
 #endif
@@ -2562,10 +2581,10 @@ int main(int argc, char **argv) {
 #endif
     run_test_case("test_waiter_waits_until_changed<fu::standard_yield_t>",
                   test_waiter_waits_until_changed<fu::standard_yield_t>);
-#if FORKUNION_TARGET_X86_PAUSE
+#if FORKUNION_TARGET_X8664_PAUSE
     run_test_case("test_waiter_waits_until_changed<fu::x86_pause_t>", test_waiter_waits_until_changed<fu::x86_pause_t>);
 #endif
-#if FORKUNION_TARGET_X86_TPAUSE
+#if FORKUNION_TARGET_X8664_TPAUSE
     run_test_case("test_waiter_waits_until_changed<fu::x86_tpause_t>",
                   test_waiter_waits_until_changed<fu::x86_tpause_t>);
     run_test_case("test_waiter_waits_until_changed<fu::x86_tpause_saturated_t>",
@@ -2603,11 +2622,11 @@ int main(int argc, char **argv) {
 #endif
     run_test_case("test_fair_mutex_serves_in_order<fu::standard_yield_t, fu::standard_atomic_ref>",
                   test_fair_mutex_serves_in_order<fu::standard_yield_t, fu::standard_atomic_ref>);
-#if FORKUNION_TARGET_X86_PAUSE
+#if FORKUNION_TARGET_X8664_PAUSE
     run_test_case("test_fair_mutex_serves_in_order<fu::x86_pause_t, fu::standard_atomic_ref>",
                   test_fair_mutex_serves_in_order<fu::x86_pause_t, fu::standard_atomic_ref>);
 #endif
-#if FORKUNION_TARGET_X86_TPAUSE
+#if FORKUNION_TARGET_X8664_TPAUSE
     run_test_case("test_fair_mutex_serves_in_order<fu::x86_tpause_t, fu::standard_atomic_ref>",
                   test_fair_mutex_serves_in_order<fu::x86_tpause_t, fu::standard_atomic_ref>);
 #endif
@@ -2647,11 +2666,11 @@ int main(int argc, char **argv) {
     run_test_case("test_fair_mutex_serves_in_order<fu::standard_yield_t, fu::x86_atomic_ref>",
                   test_fair_mutex_serves_in_order<fu::standard_yield_t, fu::x86_atomic_ref>);
 #endif
-#if FORKUNION_TARGET_X86_CMPCCXADD
+#if FORKUNION_TARGET_X8664_CMPCCXADD
     run_test_case("test_fair_mutex_serves_in_order<fu::standard_yield_t, fu::x86_cmpccxadd_atomic_ref>",
                   test_fair_mutex_serves_in_order<fu::standard_yield_t, fu::x86_cmpccxadd_atomic_ref>);
 #endif
-#if FORKUNION_TARGET_X86_RAOINT
+#if FORKUNION_TARGET_X8664_RAOINT
     run_test_case("test_fair_mutex_serves_in_order<fu::standard_yield_t, fu::x86_raoint_atomic_ref>",
                   test_fair_mutex_serves_in_order<fu::standard_yield_t, fu::x86_raoint_atomic_ref>);
 #endif
@@ -2703,6 +2722,7 @@ int main(int argc, char **argv) {
     run_test_case("test_broadcast_join_destructor_joins<>", test_broadcast_join_destructor_joins<>);
     run_test_case("test_generation_inclusive_join_runs_the_caller_slice<>",
                   test_generation_inclusive_join_runs_the_caller_slice<>);
+    run_test_case("test_dummy_pool_runs_c_callbacks_on_the_caller", test_dummy_pool_runs_c_callbacks_on_the_caller);
     run_test_case("test_generation_on_a_lone_caller", test_generation_on_a_lone_caller);
     run_test_case("test_generation_on_a_lone_worker", test_generation_on_a_lone_worker);
     run_test_case("test_forks_from_thread_zero<>", test_forks_from_thread_zero<>);

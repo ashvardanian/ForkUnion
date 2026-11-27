@@ -496,32 +496,32 @@
  *  arithmetic tail asks for <tt>/arch:armv8.1</tt>, and the RISC-V A extension's mnemonics need the
  *  @c -march the compiler reports.
  */
-#if !defined(FORKUNION_TARGET_X86_PAUSE)
-#define FORKUNION_TARGET_X86_PAUSE FORKUNION_ARCH_X8664_
+#if !defined(FORKUNION_TARGET_X8664_PAUSE)
+#define FORKUNION_TARGET_X8664_PAUSE FORKUNION_ARCH_X8664_
 #endif
-#if !defined(FORKUNION_TARGET_X86_TPAUSE)
+#if !defined(FORKUNION_TARGET_X8664_TPAUSE)
 #if FORKUNION_ARCH_X8664_ && (FORKUNION_RUNTIME_DISPATCH || defined(__WAITPKG__))
-#define FORKUNION_TARGET_X86_TPAUSE 1
+#define FORKUNION_TARGET_X8664_TPAUSE 1
 #else
-#define FORKUNION_TARGET_X86_TPAUSE 0
+#define FORKUNION_TARGET_X8664_TPAUSE 0
 #endif
 #endif
-#if !defined(FORKUNION_TARGET_X86_CLDEMOTE)
-#define FORKUNION_TARGET_X86_CLDEMOTE \
+#if !defined(FORKUNION_TARGET_X8664_CLDEMOTE)
+#define FORKUNION_TARGET_X8664_CLDEMOTE \
     (FORKUNION_ARCH_X8664_ && (FORKUNION_HAS_INLINE_ASM_ || FORKUNION_HAS_HINT_INTRINSICS_))
 #endif
-#if !defined(FORKUNION_TARGET_X86_CMPCCXADD)
+#if !defined(FORKUNION_TARGET_X8664_CMPCCXADD)
 #if FORKUNION_ARCH_X8664_ && FORKUNION_HAS_INLINE_ASM_ && (FORKUNION_RUNTIME_DISPATCH || defined(__CMPCCXADD__))
-#define FORKUNION_TARGET_X86_CMPCCXADD 1
+#define FORKUNION_TARGET_X8664_CMPCCXADD 1
 #else
-#define FORKUNION_TARGET_X86_CMPCCXADD 0
+#define FORKUNION_TARGET_X8664_CMPCCXADD 0
 #endif
 #endif
-#if !defined(FORKUNION_TARGET_X86_RAOINT)
+#if !defined(FORKUNION_TARGET_X8664_RAOINT)
 #if FORKUNION_ARCH_X8664_ && FORKUNION_HAS_INLINE_ASM_ && (FORKUNION_RUNTIME_DISPATCH || defined(__RAOINT__))
-#define FORKUNION_TARGET_X86_RAOINT 1
+#define FORKUNION_TARGET_X8664_RAOINT 1
 #else
-#define FORKUNION_TARGET_X86_RAOINT 0
+#define FORKUNION_TARGET_X8664_RAOINT 0
 #endif
 #endif
 #if !defined(FORKUNION_TARGET_ARM64_YIELD)
@@ -634,9 +634,9 @@
 #undef FORKUNION_TARGET_ARM64_RCPC
 #define FORKUNION_TARGET_ARM64_RCPC 0
 #endif
-#if !FORKUNION_TARGET_X86_CMPCCXADD
-#undef FORKUNION_TARGET_X86_RAOINT
-#define FORKUNION_TARGET_X86_RAOINT 0
+#if !FORKUNION_TARGET_X8664_CMPCCXADD
+#undef FORKUNION_TARGET_X8664_RAOINT
+#define FORKUNION_TARGET_X8664_RAOINT 0
 #endif
 #if !FORKUNION_TARGET_RISCV64_ATOMIC
 #undef FORKUNION_TARGET_RISCV64_ZACAS
@@ -660,7 +660,7 @@
  */
 #if !defined(FORKUNION_WITH_DEMOTE_CACHE_LINES)
 #define FORKUNION_WITH_DEMOTE_CACHE_LINES \
-    (FORKUNION_TARGET_X86_CLDEMOTE || (FORKUNION_TARGET_ARM64_DC_CVAC && FORKUNION_OS_LINUX_))
+    (FORKUNION_TARGET_X8664_CLDEMOTE || (FORKUNION_TARGET_ARM64_DC_CVAC && FORKUNION_OS_LINUX_))
 #endif
 
 /**
@@ -671,10 +671,10 @@
  */
 #if !defined(FORKUNION_WITH_PROMOTE_CACHE_LINES)
 #define FORKUNION_WITH_PROMOTE_CACHE_LINES \
-    (FORKUNION_TARGET_X86_CLDEMOTE || FORKUNION_TARGET_ARM64_PRFM || FORKUNION_TARGET_RISCV64_ZICBOP)
+    (FORKUNION_TARGET_X8664_CLDEMOTE || FORKUNION_TARGET_ARM64_PRFM || FORKUNION_TARGET_RISCV64_ZICBOP)
 #endif
 
-#if FORKUNION_WITH_DEMOTE_CACHE_LINES && !(FORKUNION_TARGET_X86_CLDEMOTE || FORKUNION_TARGET_ARM64_DC_CVAC)
+#if FORKUNION_WITH_DEMOTE_CACHE_LINES && !(FORKUNION_TARGET_X8664_CLDEMOTE || FORKUNION_TARGET_ARM64_DC_CVAC)
 #error \
     "FORKUNION_WITH_DEMOTE_CACHE_LINES names no demote this toolchain can build - CLDEMOTE on x86-64, DC CVAC on AArch64"
 #endif
@@ -2642,10 +2642,22 @@ struct dummy_pool_t {
         return 0;
     }
 
+    /** No compiled pool backs this one, so the @c fu_* verbs have none to take. */
+    constexpr fu_pool_t get() const noexcept { return nullptr; }
+
     template <a_thread_callback<index_t> fork_type_>
     generation_t unsafe_for_threads(fork_type_ &fork) noexcept {
         fork(thread_index_t {0});
         return 1; // ! Tokens are always odd; the work already ran
+    }
+
+    /** Runs the C @p fork with @p context as thread 0 of compute domain 0, as an empty @c pool_t of
+     *  the C++ SDK does, so code dispatching C callbacks takes either pool. */
+    status_t unsafe_for_threads(fu_for_threads_t fork, fu_lambda_context_t context,
+                                fu_generation_t &generation) noexcept {
+        fork(context, 0, 0);
+        generation = 1;
+        return status_t::success_k;
     }
     void unsafe_join([[maybe_unused]] generation_t generation) noexcept {}
     void unsafe_join() noexcept {}
@@ -2670,6 +2682,18 @@ struct dummy_pool_t {
         return {*this, {n, threads_count(), std::forward<fork_type_>(fork)}};
     }
 };
+
+/**
+ *  @brief What a dispatch answered, whether its pool returns a @c status_t, as the C++ SDK's
+ *      @c pool_t does, or a @c broadcast_join, as the header-only pools do.
+ *  @return A @c status_t as given; for a @c broadcast_join, @c status_t::contended_k when the pool
+ *      refused it, else @c status_t::success_k.
+ */
+template <typename dispatched_type_>
+constexpr status_t dispatched_status(dispatched_type_ &&dispatched) noexcept {
+    if constexpr (std::is_same_v<std::remove_cvref_t<dispatched_type_>, status_t>) return dispatched;
+    else return dispatched.generation() != 0 ? status_t::success_k : status_t::contended_k;
+}
 
 #pragma endregion Dummy Pool
 

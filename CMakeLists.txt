@@ -43,6 +43,9 @@ option(FORKUNION_MULTIVERSIONED "Keep every capability the toolchain compiles, o
 )
 option(FORKUNION_WERROR "Treat compiler warnings as errors" OFF)
 option(FORKUNION_PORTABLE "Force every optional capability off, leaving the STL pool" OFF)
+option(FORKUNION_BUILD_LIBRARIES "Compile forkunion_static and forkunion_shared in the default build and install them"
+       ${PROJECT_IS_TOP_LEVEL}
+)
 set(FORKUNION_BUILD_SANITIZERS
     "off"
     CACHE STRING "Sanitizers for ForkUnion's own targets: off, address with undefined, or thread"
@@ -143,12 +146,16 @@ set(CMAKE_ARCHIVE_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/$<0:>)
 set(CMAKE_LIBRARY_OUTPUT_DIRECTORY ${CMAKE_BINARY_DIR}/$<0:>)
 
 # Pre-compiled libraries built from `src/forkunion.cpp` - the same translation unit twice, differing only in linkage.
-# WASI SDK's `libc++.a` is not position-independent, so WASI builds the static one alone.
-add_library(forkunion_static STATIC src/forkunion.cpp)
+# WASI SDK's `libc++.a` is not position-independent, so WASI builds the static one alone. Without
+# `FORKUNION_BUILD_LIBRARIES`, they build only for the targets that link them.
+if (NOT FORKUNION_BUILD_LIBRARIES)
+    set(forkunion_library_exclusion_ EXCLUDE_FROM_ALL)
+endif ()
+add_library(forkunion_static STATIC ${forkunion_library_exclusion_} src/forkunion.cpp)
 if (CMAKE_SYSTEM_NAME STREQUAL "WASI")
     set(forkunion_libraries_ forkunion_static)
 else ()
-    add_library(forkunion_shared SHARED src/forkunion.cpp)
+    add_library(forkunion_shared SHARED ${forkunion_library_exclusion_} src/forkunion.cpp)
     set(forkunion_libraries_ forkunion_static forkunion_shared)
 endif ()
 

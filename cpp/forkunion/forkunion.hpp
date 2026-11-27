@@ -152,6 +152,9 @@ class topology_t {
  */
 class pool_t {
   public:
+    /** Where a @c for_threads callback runs, named as every pool names it. */
+    using thread_in_domain_t = forkunion::thread_in_domain_t;
+
     constexpr pool_t() noexcept = default;
 
     /** Acquires @p taken, which this owner deletes, reading its exclusivity once. */

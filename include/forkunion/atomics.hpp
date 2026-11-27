@@ -775,7 +775,7 @@ struct x86_atomic_ref<value_type_ const> {
  *  held. Spelled as bytes, since binutils before 2.40 and LLVM before 16 have no mnemonic: the VEX
  *  form in map 0F38, opcode E0 plus the condition, @c W set for the 64-bit forms; the word in
  *  @c rax, the compare-and-return register in @c rcx, the addend in @c rdx. */
-#if FORKUNION_TARGET_X86_CMPCCXADD
+#if FORKUNION_TARGET_X8664_CMPCCXADD
 #pragma region x86 CMPCCXADD
 
 inline std::uint32_t x86_cmpbexadd_u32(std::uint32_t *word, std::uint32_t bound, std::uint32_t addend) noexcept {
@@ -1063,14 +1063,14 @@ struct x86_cmpccxadd_atomic_ref<value_type_ const> {
 
 #pragma endregion x86 CMPCCXADD
 
-#endif // FORKUNION_TARGET_X86_CMPCCXADD
+#endif // FORKUNION_TARGET_X8664_CMPCCXADD
 
 /*  RAO-INT: the remote, no-return forms - weakly ordered like write-combining stores, which only
  *  SFENCE or MFENCE order and a C++ release fence never emits on x86, so only the relaxed callers
  *  take them; a release order stays on the @c lock-prefixed base. Bytes for the same reason: map
  *  0F38 opcode FC, the operation picked by the legacy prefix - none for add, 66 for and, F2 for or,
  *  F3 for xor - `REX.W` for the 64-bit forms; the word in @c rax, the operand in @c rcx. */
-#if FORKUNION_TARGET_X86_RAOINT
+#if FORKUNION_TARGET_X8664_RAOINT
 #pragma region x86 RAOINT
 
 inline void x86_aadd_u32(std::uint32_t *word, std::uint32_t operand) noexcept {
@@ -1309,7 +1309,7 @@ struct x86_raoint_atomic_ref<value_type_ const> {
 
 #pragma endregion x86 RAOINT
 
-#endif // FORKUNION_TARGET_X86_RAOINT
+#endif // FORKUNION_TARGET_X8664_RAOINT
 
 #if FORKUNION_TARGET_ARM64_LSE
 
@@ -5724,10 +5724,10 @@ using preferred_atomic_ref = arm64_rcpc_atomic_ref<value_type_>;
 #elif FORKUNION_TARGET_ARM64_LSE
 template <typename value_type_>
 using preferred_atomic_ref = arm64_lse_atomic_ref<value_type_>;
-#elif FORKUNION_TARGET_X86_RAOINT
+#elif FORKUNION_TARGET_X8664_RAOINT
 template <typename value_type_>
 using preferred_atomic_ref = x86_raoint_atomic_ref<value_type_>;
-#elif FORKUNION_TARGET_X86_CMPCCXADD
+#elif FORKUNION_TARGET_X8664_CMPCCXADD
 template <typename value_type_>
 using preferred_atomic_ref = x86_cmpccxadd_atomic_ref<value_type_>;
 #elif FORKUNION_ARCH_X8664_ && FORKUNION_HAS_INLINE_ASM_
