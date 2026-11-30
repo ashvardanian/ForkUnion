@@ -58,7 +58,7 @@
  *  @sa arm64_yield_t, arm64_wfet_t, x86_pause_t, x86_tpause_t,
  *      riscv64_pause_t, ppc64_yield_t, ppc64_pause_t.
  *
- *  The library requires @b C++20 or newer.
+ *  The library requires @b C++23 or newer.
  */
 #pragma once
 

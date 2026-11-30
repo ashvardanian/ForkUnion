@@ -9,7 +9,7 @@
       "type": "cppdbg",
       "request": "launch",
       "preLaunchTask": "Build: Debug with GDB",
-      "program": "${workspaceFolder}/build_debug/forkunion_test_cpp20",
+      "program": "${workspaceFolder}/build_debug/forkunion_test",
       "cwd": "${workspaceFolder}",
       "args": [],
       "setupCommands": [
@@ -40,7 +40,7 @@
         "MIMode": "gdb"
       },
       "windows": {
-        "program": "${workspaceFolder}\\build_debug\\forkunion_test_cpp20.exe",
+        "program": "${workspaceFolder}\\build_debug\\forkunion_test.exe",
         "MIMode": "gdb",
         "miDebuggerPath": "C:\\MinGw\\bin\\gdb.exe"
       }
@@ -50,7 +50,7 @@
       "type": "cppdbg",
       "request": "launch",
       "preLaunchTask": "Build: Debug i386 with GDB",
-      "program": "${workspaceFolder}/build_i386/forkunion_test_cpp20",
+      "program": "${workspaceFolder}/build_i386/forkunion_test",
       "cwd": "${workspaceFolder}",
       "args": [],
       "setupCommands": [
@@ -86,7 +86,7 @@
       "type": "cppdbg",
       "request": "launch",
       "preLaunchTask": "Build: Debug with LLDB",
-      "program": "${workspaceFolder}/build_debug/forkunion_test_cpp20",
+      "program": "${workspaceFolder}/build_debug/forkunion_test",
       "cwd": "${workspaceFolder}",
       "args": [],
       "setupCommands": [

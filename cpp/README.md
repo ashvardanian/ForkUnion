@@ -1,6 +1,6 @@
 # ForkUnion for C++
 
-The C++ SDK is a header-only C++20 layer over the compiled [C ABI](../c/README.md), so the pools it drives are the ones the library compiled once, and none is instantiated in your build.
+The C++ SDK is a header-only C++23 layer over the compiled [C ABI](../c/README.md), so the pools it drives are the ones the library compiled once, and none is instantiated in your build.
 `cpp/forkunion/forkunion.hpp` holds two RAII owners, `fu::topology_t` over a harvested `fu_topology_t` and `fu::pool_t` over a `fu_pool_t`, and the `fu::default_threads_count` policy, all in `ashvardanian::forkunion`.
 It takes only the vocabulary of the native library: the statuses, the caller exclusivity and the callback concepts, so code on either kind reads alike, and nothing throws.
 
@@ -20,7 +20,7 @@ FetchContent_MakeAvailable(forkunion)
 target_link_libraries(your_target PRIVATE forkunion::cpp)
 ```
 
-`forkunion::cpp` adds `cpp/` as an include root beside the C header of `forkunion::abi`, requires C++20, and links the archive `forkunion::static`.
+`forkunion::cpp` adds `cpp/` as an include root beside the C header of `forkunion::abi`, requires C++23, and links the archive `forkunion::static`.
 `cpp/test.cpp` runs the SDK against that archive, as `forkunion_test_cpp`.
 
 ## Quickstart

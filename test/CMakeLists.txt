@@ -1,42 +1,27 @@
-# Links a C++ test to the header and the warnings.
-function (forkunion_configure_test target_)
-    target_link_libraries(${target_} PRIVATE forkunion_header forkunion_warnings)
+add_executable(forkunion_test main.cpp)
+set_target_properties(
+    forkunion_test
+    PROPERTIES CXX_STANDARD 23
+               CXX_STANDARD_REQUIRED ON
+               CXX_EXTENSIONS OFF
+)
+add_test(NAME forkunion_test COMMAND forkunion_test)
 
-    if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
-        # This warning annoys us by reminding, that before GCC 4.6 the ABI for passing objects aligned to ≥32-bytes was
-        # different... but that GCC version was released in 2014, over a decade ago.
-        target_compile_options(${target_} PRIVATE -Wno-psabi)
-    endif ()
-endfunction ()
+# `check_atomic_ref` admits each reference through `runtime_capabilities()`, so the tests take every buildable rung.
+target_link_libraries(forkunion_test PRIVATE forkunion_header forkunion_warnings forkunion::cpu_capabilities_compiled)
 
-# Test targets for C++20 & C++23
-foreach (standard_ IN ITEMS 20 23)
-    # Derive a unique target name
-    set(test_target_ forkunion_test_cpp${standard_})
+if (CMAKE_CXX_COMPILER_ID STREQUAL "GNU")
+    # This warning annoys us by reminding, that before GCC 4.6 the ABI for passing objects aligned to ≥32-bytes was
+    # different... but that GCC version was released in 2014, over a decade ago.
+    target_compile_options(forkunion_test PRIVATE -Wno-psabi)
+endif ()
 
-    # Create the executable
-    add_executable(${test_target_} main.cpp)
-    set_target_properties(
-        ${test_target_}
-        PROPERTIES CXX_STANDARD ${standard_}
-                   CXX_STANDARD_REQUIRED ON
-                   CXX_EXTENSIONS OFF
-    )
+# main.cpp uses no GNU extensions, so -pedantic-errors rejects one that slips in - the conformance check, on the
+# comprehensive source, not a separate lean TU. Only the C++ tests: the C tests use nested functions and blocks, and the
+# benchmarks pull Taskflow.
+target_compile_options(forkunion_test PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-pedantic-errors>)
 
-    # register it as a CTest test
-    add_test(NAME ${test_target_} COMMAND ${test_target_})
-    forkunion_configure_test(${test_target_})
-
-    # `check_atomic_ref` admits each reference through `runtime_capabilities()`, so the tests take every buildable rung.
-    target_link_libraries(${test_target_} PRIVATE forkunion::cpu_capabilities_compiled)
-
-    # main.cpp uses no GNU extensions, so -pedantic-errors rejects a C++23 language feature that slips into the C++20
-    # build - the conformance check, on the comprehensive source, not a separate lean TU. Only the C++ tests: the C
-    # tests use nested functions and blocks, and the benchmarks pull Taskflow.
-    target_compile_options(${test_target_} PRIVATE $<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-pedantic-errors>)
-
-    # No `-latomic` here: `forkunion_header` carries it, probed, wherever the target needs it.
-endforeach ()
+# No `-latomic` here: `forkunion_header` carries it, probed, wherever the target needs it.
 
 enable_language(C)
 

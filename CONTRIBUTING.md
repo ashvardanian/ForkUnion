@@ -34,7 +34,7 @@ pixi run test                           # Mojo
 zig build test --summary all            # Zig
 ```
 
-The C++ suite builds twice, as `forkunion_test_cpp20` and `forkunion_test_cpp23`, and the C suite as `forkunion_test_c11`, plus a GCC nested-functions or Clang blocks variant where the compiler offers one.
+The C++ suite builds as `forkunion_test` and the C suite as `forkunion_test_c11`, plus a GCC nested-functions or Clang blocks variant where the compiler offers one.
 Every case has a label that names the code under test, spelled as the code spells it:
 
 - a case over a runtime or template choice reads as a call with that choice, as `test_for_n_visits_each_task_once_and_again<make_distributed_pool_t>`;
@@ -44,8 +44,8 @@ Every case has a label that names the code under test, spelled as the code spell
 The filter is a regular expression:
 
 ```bash
-FORKUNION_FILTER='<make_distributed_pool_t>$' build_debug/forkunion_test_cpp20 # every case on the distributed pool
-FORKUNION_FILTER='^test_for_n_dynamic' build_debug/forkunion_test_cpp20        # one subject on every pool
+FORKUNION_FILTER='<make_distributed_pool_t>$' build_debug/forkunion_test # every case on the distributed pool
+FORKUNION_FILTER='^test_for_n_dynamic' build_debug/forkunion_test        # one subject on every pool
 ```
 
 Each case prints one verdict line, and the run ends with a summary:
@@ -64,14 +64,14 @@ A case with a failed check prints a `rerun:` line naming the binary, the seed, a
   check failed at /path/to/ForkUnion/test/main.cpp:1004
     expected 10000, got 9999
 - test_for_n_visits_each_task_once_and_again<make_colocated_pool_t> ... FAILED: 1 failed check(s)
-  rerun: build_debug/forkunion_test_cpp20 --seed 42 --filter '^test_for_n_visits_each_task_once_and_again<make_colocated_pool_t>$'
+  rerun: build_debug/forkunion_test --seed 42 --filter '^test_for_n_visits_each_task_once_and_again<make_colocated_pool_t>$'
 ```
 
 The run exits with 1 when a case failed or none ran, with 3 when `FORKUNION_NO_SKIPS` is set and a case skipped, and with 0 otherwise.
 `FORKUNION_TRAP_ON_FAILURE=1` raises `SIGTRAP` at the first failed check, which stops a debugger there, or dumps a core without one:
 
 ```bash
-FORKUNION_TRAP_ON_FAILURE=1 FORKUNION_FILTER='^test_forks_' gdb -ex run --args build_debug/forkunion_test_cpp20
+FORKUNION_TRAP_ON_FAILURE=1 FORKUNION_FILTER='^test_forks_' gdb -ex run --args build_debug/forkunion_test
 ```
 
 A crash prints `*** SIGSEGV in case '<label>' - backtrace follows ***`, then a backtrace where the C library offers one.

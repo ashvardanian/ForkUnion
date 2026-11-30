@@ -401,11 +401,12 @@
 
 #pragma region Language and Architecture
 
-/*  C++20 is the floor: concepts, @c std::span and `<bit>` have no fallback here. Say so once,
- *  rather than let an older build fail deeper in a cascade. MSVC pins @c __cplusplus at `199711L`
- *  unless given `/Zc:__cplusplus`, and reports the real standard through @c _MSVC_LANG instead. */
-#if !(__cplusplus >= 202002L || (defined(_MSVC_LANG) && _MSVC_LANG >= 202002L))
-#error "ForkUnion requires C++20 or later"
+/*  C++23 is the floor, with no C++20 fallback: say so once, rather than let an older build fail
+ *  deeper in a cascade. GCC 11-13 report `202100L` at `-std=c++23`, hence `202302L`. MSVC pins
+ *  @c __cplusplus at `199711L` unless given `/Zc:__cplusplus`, and documents no exact
+ *  @c _MSVC_LANG past C++20, hence the `> 202002L`. */
+#if !(__cplusplus >= 202302L || (defined(_MSVC_LANG) && _MSVC_LANG > 202002L))
+#error "ForkUnion requires C++23 or later"
 #endif
 
 /** The target architecture - each in its 64-bit form: x86-64, AArch64, RV64, Power - which the
@@ -1456,25 +1457,11 @@ struct allocation_result {
 
     size_type bytes_per_page() const noexcept { return bytes / pages; }
 
-    /**
-     *  @brief The standard gives @c std::allocation_result 2 template arguments, pointer and size
-     *      type. Clang until version 19 disagrees and fails to compile, so we use some ugly SFINAE
-     *      to detect which form is available.
-     *
-     *  @c _LIBCPP_VERSION is encoded as MAJOR × 10000 + MINOR × 100 + PATCH.
-     *
-     *  @see https://github.com/llvm/llvm-project/blob/main/libcxx/include/__config
-     */
+    /** Converts to the standard @c std::allocation_result, where the standard library ships it. */
 #if defined(__cpp_lib_allocate_at_least)
-#if defined(_LIBCPP_VERSION) && _LIBCPP_VERSION < 190000
-    operator std::allocation_result<pointer_type>() const noexcept {
-        return std::allocation_result<pointer_type> {ptr, static_cast<std::size_t>(count)};
-    }
-#else
     operator std::allocation_result<pointer_type, size_type>() const noexcept {
         return std::allocation_result<pointer_type, size_type>(ptr, count);
     }
-#endif
 #endif
 };
 

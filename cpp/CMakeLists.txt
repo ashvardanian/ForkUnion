@@ -9,7 +9,6 @@ target_include_directories(
                             $<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>
 )
 target_link_libraries(forkunion_cpp INTERFACE forkunion::abi forkunion::static)
-target_compile_features(forkunion_cpp INTERFACE cxx_std_20)
 
 # The smoke test of the SDK, against the compiled pools a `forkunion::cpp` consumer links, never the native header.
 if (BUILD_TESTING AND FORKUNION_BUILD_TEST)

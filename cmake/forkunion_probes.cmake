@@ -78,7 +78,7 @@ function (forkunion_add_cpu_capability capability_name_ capability_macro_)
             set(CMAKE_TRY_COMPILE_TARGET_TYPE STATIC_LIBRARY)
             try_compile(
                 forkunion_target_${capability_name_}_implied ${CMAKE_BINARY_DIR}/forkunion_probes
-                ${PROJECT_SOURCE_DIR}/probes/implied.cpp CXX_STANDARD 20
+                ${PROJECT_SOURCE_DIR}/probes/implied.cpp CXX_STANDARD 23
                 CMAKE_FLAGS "-DINCLUDE_DIRECTORIES=${PROJECT_SOURCE_DIR}/c;${PROJECT_SOURCE_DIR}/include"
                 COMPILE_DEFINITIONS ${forkunion_unit_arch_flags_} -DFORKUNION_PROBE_MACRO=${capability_macro_}
             )

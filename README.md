@@ -17,7 +17,7 @@ That bet compounds as sockets multiply: Intel Xeon Platinum and NVIDIA Vera pack
 > [Full tables ↓](#performance)
 
 It is exhaustively tested for boundary-condition scheduling with miniaturized `uint8_t` indices, even runs on your big-endian IBM mainframe, and ships with `no_std` and Miri coverage.
-The core is a C++ 20 library; the C 99, Rust, Zig, and Mojo APIs bind it, and all five can pin threads to [NUMA](https://en.wikipedia.org/wiki/Non-uniform_memory_access) nodes or individual cores and allocate node-local memory.
+The core is a C++ 23 library; the C 99, Rust, Zig, and Mojo APIs bind it, and all five can pin threads to [NUMA](https://en.wikipedia.org/wiki/Non-uniform_memory_access) nodes or individual cores and allocate node-local memory.
 Despite being far more deeply tied to hardware and the OS than most alternatives, ForkUnion runs on __six operating systems__ — Linux, FreeBSD, Windows, macOS, Android, and iOS — including asymmetric compute and memory topologies.
 Topology harvesting and thread placement work on all six; NUMA-local memory placement is implemented on Linux, FreeBSD, and Windows, and elsewhere allocation falls back to a single memory domain.
 It also compiles to __WebAssembly__, where the pools are real in the two shapes that carry threads — Emscripten with `-pthread` over a shared memory, and `wasm32-wasip1-threads` under a runtime like Wasmtime — and collapse to the calling thread in a plain single-threaded module.
@@ -908,7 +908,7 @@ The targets left on are what the build __compiled__, and `preferred_yield_t`, `p
 How the suites are laid out, the settings they read, and how to write a case are described under [Test Suites](CONTRIBUTING.md#test-suites) in CONTRIBUTING.md; this section lists the commands for each toolchain.
 
 Toolchain floors, never caps.
-The header needs __C++20__, a C++23 consumer keeps its own standard, and the pre-compiled libraries build at C++20 regardless.
+The header and the pre-compiled libraries need a C++23 compiler: GCC 15, Clang 21 with libstdc++ 15 or libc++ 21, Xcode 26 or VS 2026.
 The C ABI needs __C99__, and the build tooling __CMake 3.28__, __Rust 1.100__, __Zig 0.16__, and __Mojo 1.2__.
 
 To run the C++ tests, use the CMake presets CI uses; `cmake --list-presets` shows the ones this machine can build:
@@ -922,7 +922,7 @@ For C++ debug builds, consider using the VS Code debugger presets or the followi
 
 ```bash
 cmake --preset debug && cmake --build --preset debug
-build_debug/forkunion_test_cpp20                # run a single test executable
+build_debug/forkunion_test                      # run a single test executable
 ```
 
 To cross-compile for WebAssembly, pick the preset for the shape you need, and `ctest` runs the binaries through Node or Wasmtime:
@@ -934,7 +934,7 @@ cmake --preset wasm32_wasi_threads              # wasi-threads under Wasmtime
 cmake --build --preset wasm64_emscripten && ctest --preset wasm64_emscripten
 ```
 
-The wasm32 module has one thread, so its pool spawns caller-inclusive and only its C test runs there; the other two shapes run the C++20 and C tests, minus the stress cases.
+The wasm32 module has one thread, so its pool spawns caller-inclusive and only its C test runs there; the other two shapes run the C++ and C tests, minus the stress cases.
 
 To cross-compile for Android, point the `android_arm64` preset at the NDK's toolchain file and pick an ABI; the binaries only compile, since they need a device to run:
 
@@ -970,19 +970,19 @@ echo 1024 | sudo tee /sys/devices/system/node/node0/hugepages/hugepages-2048kB/n
 To build with an alternative compiler, like LLVM Clang, use the following command:
 
 ```bash
-sudo apt-get install libomp-18-dev clang-18 # OpenMP version must match Clang
-cmake -B build_debug -D CMAKE_BUILD_TYPE=Debug -D CMAKE_CXX_COMPILER=clang++-18 -D FORKUNION_BUILD_TEST=ON
+sudo apt-get install libomp-21-dev clang-21 # OpenMP version must match Clang
+cmake -B build_debug -D CMAKE_BUILD_TYPE=Debug -D CMAKE_CXX_COMPILER=clang++-21 -D FORKUNION_BUILD_TEST=ON
 cmake --build build_debug --config Debug
-build_debug/forkunion_test_cpp20
+build_debug/forkunion_test
 ```
 
 Or on macOS with Homebrew's LLVM Clang:
 
 ```bash
-brew install llvm@20
-cmake -B build_debug -D CMAKE_BUILD_TYPE=Debug -D CMAKE_CXX_COMPILER=$(brew --prefix llvm@20)/bin/clang++ -D FORKUNION_BUILD_TEST=ON
+brew install llvm@21
+cmake -B build_debug -D CMAKE_BUILD_TYPE=Debug -D CMAKE_CXX_COMPILER=$(brew --prefix llvm@21)/bin/clang++ -D FORKUNION_BUILD_TEST=ON
 cmake --build build_debug --config Debug
-build_debug/forkunion_test_cpp20
+build_debug/forkunion_test
 ```
 
 For Rust, use the following commands to verify no_std compatibility:

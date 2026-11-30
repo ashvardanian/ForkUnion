@@ -29,7 +29,7 @@ jobs:
             features: --features place-memory-on-domain
           - { name: macOS arm64, runner: macos-26 }
           - { name: macOS x86_64, runner: macos-26-intel }
-          - { name: Windows, runner: windows-2025 }
+          - { name: Windows, runner: windows-2025-vs2026 }
     env:
       CC: ${{ matrix.cc }}
       CXX: ${{ matrix.cxx }}

@@ -44,10 +44,9 @@ endif ()
 # Both demo benchmarks share identical wiring and pick their waiter at compile time through `preferred_yield_t`.
 function (forkunion_add_benchmark target_ source_)
     add_executable(${target_} ${source_})
-    # C++20 for the benchmark harness, as for the library; Taskflow v4 requires C++20 concepts.
     set_target_properties(
         ${target_}
-        PROPERTIES CXX_STANDARD 20
+        PROPERTIES CXX_STANDARD 23
                    CXX_STANDARD_REQUIRED ON
                    CXX_EXTENSIONS OFF
     )

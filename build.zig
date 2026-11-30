@@ -42,7 +42,7 @@ pub fn build(b: *std.Build) void {
     // Build C++ flags
     var cpp_flags: std.ArrayList([]const u8) = .empty;
     defer cpp_flags.deinit(b.allocator);
-    cpp_flags.appendSlice(b.allocator, &.{ "-std=c++20", "-fno-exceptions", "-fno-rtti" }) catch @panic("OOM");
+    cpp_flags.appendSlice(b.allocator, &.{ "-std=c++23", "-fno-exceptions", "-fno-rtti" }) catch @panic("OOM");
 
     const optional_capabilities = [_][]const u8{
         "FORKUNION_WITH_TOPOLOGY",                    "FORKUNION_WITH_PLACE_THREADS_BY_AFFINITY",

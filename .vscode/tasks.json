@@ -28,11 +28,11 @@
         "environment": [
           {
             "name": "CXX",
-            "value": "clang++-15"
+            "value": "clang++"
           },
           {
             "name": "CC",
-            "value": "clang-15"
+            "value": "clang"
           }
         ]
       },

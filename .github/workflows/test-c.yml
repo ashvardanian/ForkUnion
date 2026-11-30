@@ -15,12 +15,12 @@ permissions:
 
 jobs:
   test_ubuntu_gcc:
-    name: Test on Ubuntu with GCC
+    name: Test on Ubuntu with GCC 15
     runs-on: ubuntu-26.04
     timeout-minutes: 45
     env:
-      CC: gcc
-      CXX: g++
+      CC: gcc-15
+      CXX: g++-15
 
     steps:
       - name: Checkout Repository
@@ -30,7 +30,7 @@ jobs:
         run: |
           sudo find /etc/apt/sources.list.d -type f ! -name 'ubuntu.sources' -delete # Third-party mirrors flake; Ubuntu keeps its own deb822 list here
           sudo apt update
-          sudo apt install -y build-essential libomp-dev
+          sudo apt install -y build-essential g++-15 libomp-dev
           cmake --preset release -D CMAKE_C_COMPILER="$CC" -D CMAKE_CXX_COMPILER="$CXX"
           cmake --build --preset release
 
@@ -120,18 +120,19 @@ jobs:
         run: ctest --preset ${{ matrix.preset }}
 
   test_ubuntu_clang:
-    name: Test on Ubuntu with Clang and ${{ matrix.stdlib }}
+    name: Test on Ubuntu with Clang 21 and ${{ matrix.stdlib }}
     runs-on: ubuntu-26.04
     timeout-minutes: 45
-    # libc++ is the second row because it is a different standard library, not a different flag on the same one: it
-    # catches a C++20 language mode over an incomplete C++20 library - `std::atomic_ref` absent - that libstdc++ hides.
+    # The floor's two standard libraries: Clang otherwise takes the newest GCC's libstdc++ on the runner, not GCC 15's.
     strategy:
       fail-fast: false
       matrix:
-        stdlib: [libstdc++, libc++]
+        include:
+          - { stdlib: libstdc++ 15, packages: g++-15, flags: --gcc-install-dir=/usr/lib/gcc/x86_64-linux-gnu/15 }
+          - { stdlib: libc++ 21, packages: libc++-21-dev libc++abi-21-dev, flags: -stdlib=libc++ }
     env:
-      CC: clang
-      CXX: clang++
+      CC: clang-21
+      CXX: clang++-21
 
     steps:
       - name: Checkout Repository
@@ -141,20 +142,16 @@ jobs:
         run: |
           sudo find /etc/apt/sources.list.d -type f ! -name 'ubuntu.sources' -delete # Third-party mirrors flake; Ubuntu keeps its own deb822 list here
           sudo apt update
-          sudo apt install -y build-essential clang libclang-rt-dev libblocksruntime-dev
-
-      - name: Install libc++
-        if: matrix.stdlib == 'libc++'
-        run: sudo apt install -y libc++-dev libc++abi-dev
+          sudo apt install -y build-essential clang-21 libclang-rt-21-dev libblocksruntime-dev ${{ matrix.packages }}
 
       - name: Build C/C++
-        # CMake reads CXXFLAGS into the compile flags and LDFLAGS into the link flags, so `-stdlib` lands on both
-        # without naming a CMake variable. The libstdc++ row sets neither and builds exactly as before.
+        # CMake reads CXXFLAGS into the compile flags and LDFLAGS into the link flags, so the standard library choice
+        # lands on both without naming a CMake variable.
         env:
-          CXXFLAGS: ${{ matrix.stdlib == 'libc++' && '-stdlib=libc++' || '' }}
-          LDFLAGS: ${{ matrix.stdlib == 'libc++' && '-stdlib=libc++' || '' }}
+          CXXFLAGS: ${{ matrix.flags }}
+          LDFLAGS: ${{ matrix.flags }}
         run: |
-          cmake --preset release
+          cmake --preset release -D CMAKE_C_COMPILER="$CC" -D CMAKE_CXX_COMPILER="$CXX"
           cmake --build --preset release
 
       - name: Test C & C++
@@ -216,7 +213,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        llvm: [17, 18, 19, 20, 21, 22]
+        llvm: [21, 22, 23]
         config: [Debug, Release]
     timeout-minutes: 30
     steps:
@@ -253,6 +250,12 @@ jobs:
       - name: Test C++
         run: ctest --preset msvc2026_x64
 
+      # The only Windows build with `NDEBUG` unset, so the library's asserts run under MSVC.
+      - name: Test C++ in Debug
+        run: |
+          cmake --build --preset msvc2026_x64 --config Debug
+          ctest --preset msvc2026_x64 -C Debug
+
       # Guard the Windows port's headline capability: with topology/NUMA forced ON, a regression that
       # silently drops Windows out of FORKUNION_WITH_TOPOLOGY fails to compile here instead of quietly
       # reverting to a basic_pool-only build. Exercises try_harvest_windows and the domain-aware pools.
@@ -261,7 +264,7 @@ jobs:
           $ErrorActionPreference = "Stop"
           cmake --preset msvc2026_x64 -B build_topo -D FORKUNION_WITH_TOPOLOGY=ON -D FORKUNION_WITH_PLACE_MEMORY_ON_DOMAIN=ON
           cmake --build build_topo --config RelWithDebInfo
-          ctest --test-dir build_topo -C RelWithDebInfo -R '^forkunion_test_cpp20$' --output-on-failure
+          ctest --test-dir build_topo -C RelWithDebInfo -R '^forkunion_test$' --output-on-failure
 
       # Windows ARM64 cross-compiles on the x64 host; the binary can't run here, so it is compile-only.
       # At the default `/arch` the LSE probe answers 0 and every reference falls back to `standard_atomic_ref`.
@@ -307,60 +310,44 @@ jobs:
       - name: Test C++
         run: ctest --preset msvc2026_arm64
 
-  test_windows_msvc_matrix:
-    name: Test on Windows with MSVC ${{ matrix.toolset }} in ${{ matrix.config }}
-    # Pinned to windows-2022: this matrix exists to prove the v142 (VS 2019)
-    # toolset still compiles, and that toolset isn't guaranteed on windows-2025.
-    runs-on: windows-2022
-    timeout-minutes: 45
-    strategy:
-      fail-fast: false
-      matrix:
-        toolset: [v143, v142] # VS 2022 and VS 2019
-        config: [Debug, Release]
-    steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v7
-
-      # ? The runner image preships CMake; MSVC still lacks <stdatomic.h>, so no C tests register here.
-      - name: Build C/C++ with MSVC ${{ matrix.toolset }} in ${{ matrix.config }}
-        run: |
-          cmake --preset msvc2022_x64 -T ${{ matrix.toolset }}
-          cmake --build --preset msvc2022_x64 --config ${{ matrix.config }}
-      - name: Test C++
-        run: ctest --preset msvc2022_x64 -C ${{ matrix.config }}
-
-  # Each row is a prebuilt `dockcross` image carrying the toolchain, qemu, and a CMake toolchain file;
-  # `ctest` runs the binaries through its `CMAKE_CROSSCOMPILING_EMULATOR`. s390x is the big-endian guard.
+  # Each row is Ubuntu's packaged GCC 15 cross compiler for one CPU, and `ctest` runs the binaries through qemu-user
+  # against that CPU's packaged libraries. s390x is the big-endian guard. riscv32 has no packaged toolchain.
   test_qemu:
     name: Test on Linux ${{ matrix.name }} under QEMU
     runs-on: ubuntu-26.04
     timeout-minutes: 60
-    container: ${{ matrix.image }}
     strategy:
       fail-fast: false
       matrix:
         include:
-          - { name: i686, image: dockcross/linux-x86 }
-          - { name: armv7, image: dockcross/linux-armv7 }
-          - { name: s390x, image: dockcross/linux-s390x }
-          - { name: riscv64, image: dockcross/linux-riscv64 }
-          - { name: ppc64le, image: dockcross/linux-ppc64le }
-          - { name: ppc, image: dockcross/linux-ppc }
-          - { name: riscv32, image: dockcross/linux-riscv32 }
-          - { name: loong64, image: dockcross/linux-loongarch64 }
+          - { name: i686, triple: i686-linux-gnu, qemu: i386 }
+          - { name: armv7, triple: arm-linux-gnueabihf, qemu: arm }
+          - { name: s390x, triple: s390x-linux-gnu, qemu: s390x }
+          - { name: riscv64, triple: riscv64-linux-gnu, qemu: riscv64 }
+          - { name: ppc64le, triple: powerpc64le-linux-gnu, qemu: ppc64le }
+          - { name: ppc, triple: powerpc-linux-gnu, qemu: ppc }
+          - { name: loong64, triple: loongarch64-linux-gnu, qemu: loongarch64 }
+    env:
+      FORKUNION_TRIPLE: ${{ matrix.triple }}
+      FORKUNION_QEMU: ${{ matrix.qemu }}
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v7
+
+      - name: Install the cross compiler and QEMU
+        run: |
+          sudo find /etc/apt/sources.list.d -type f ! -name 'ubuntu.sources' -delete # Third-party mirrors flake; Ubuntu keeps its own deb822 list here
+          sudo apt update
+          sudo apt install -y cmake ninja-build qemu-user gcc-15-${{ matrix.triple }} g++-15-${{ matrix.triple }}
 
       - name: Configure, build, and test
         # Correctness only under emulation: the stress suite hammers a race window qemu-user cannot
         # faithfully model and emulates far too slowly, so it only times the job out. The native Arm64
         # job is where the weak memory model is actually exercised.
         run: |
-          cmake --preset dockcross
-          cmake --build --preset dockcross
-          ctest --preset dockcross
+          cmake --preset linux_qemu
+          cmake --build --preset linux_qemu
+          ctest --preset linux_qemu
 
   # One row per WebAssembly shape; wasm32 Emscripten has one thread, so only its C suite runs.
   test_wasm:
@@ -417,7 +404,7 @@ jobs:
       - name: Test on Wasmer
         if: matrix.sdk == 'wasi'
         run: |
-          for test in build_${{ matrix.preset }}/forkunion_test_*; do
+          for test in build_${{ matrix.preset }}/forkunion_test*; do
             "$HOME/.wasmer/bin/wasmer" run --enable-threads --forward-host-env "$test"
           done
 
@@ -435,9 +422,12 @@ jobs:
           - name: musl on Alpine
             image: alpine:3.22
             setup: apk add --no-cache git build-base cmake samurai
+          # No manylinux image ships gcc-toolset 15, and this, the oldest, installs it from AppStream ahead of its 14.
           - name: glibc 2.28 on manylinux_2_28
             image: quay.io/pypa/manylinux_2_28_x86_64
-            setup: dnf install -y git gcc gcc-c++ make && pipx install cmake && pipx install ninja
+            setup: >-
+              dnf install -y git make gcc-toolset-15-gcc-c++ && echo /opt/rh/gcc-toolset-15/root/usr/bin >> "$GITHUB_PATH"
+              && pipx install cmake && pipx install ninja
     steps:
       - name: Install toolchain
         run: ${{ matrix.setup }}
@@ -449,8 +439,8 @@ jobs:
         run: |
           set -eux
           cmake --preset release -D CMAKE_C_COMPILER=gcc -D CMAKE_CXX_COMPILER=g++
-          cmake --build --preset release --target forkunion_test_cpp20 forkunion_test_c11
-          build_release/forkunion_test_cpp20
+          cmake --build --preset release --target forkunion_test forkunion_test_c11
+          build_release/forkunion_test
           build_release/forkunion_test_c11
 
   # Bionic shares the kernel ABI but not every GLibC extension; the toolchain defines __ANDROID__, so this
@@ -494,8 +484,8 @@ jobs:
           prepare: pkg install -y cmake ninja git
           run: |
             cmake --preset release
-            cmake --build --preset release --target forkunion_test_cpp20 forkunion_test_c11
-            ctest --preset release -R '^forkunion_test_(cpp20|c11)$'
+            cmake --build --preset release --target forkunion_test forkunion_test_c11
+            ctest --preset release -R '^forkunion_test(_c11)?$'
 
   # QEMU's `-numa node`/`-numa dist` flags are the one tool that makes a guest kernel genuinely
   # believe in memory domains the host lacks - including cpuless HBM/CXL-style nodes - so the
@@ -542,7 +532,7 @@ jobs:
       - name: Fetch the cloud image
         run: |
           curl -sSLo image.qcow2 \
-            https://cloud-images.ubuntu.com/noble/current/noble-server-cloudimg-amd64.img
+            https://cloud-images.ubuntu.com/resolute/current/resolute-server-cloudimg-amd64.img
           qemu-img resize image.qcow2 16G
 
       # The sources travel on a second ISO, so the guest needs no network beyond `apt`.
@@ -621,8 +611,8 @@ jobs:
         run: |
           set -euxo pipefail
           cmake --preset release -D CMAKE_C_COMPILER=gcc -D CMAKE_CXX_COMPILER=g++ ${{ matrix.options }}
-          cmake --build --preset release --target forkunion_test_cpp20 forkunion_static
-          ctest --preset release -R '^forkunion_test_cpp20$'
+          cmake --build --preset release --target forkunion_test forkunion_static
+          ctest --preset release -R '^forkunion_test$'
           # The artifact must name no library but the C one: a `numa_*` here is a build host's packages
           # leaking into a binary that has to load on hosts without them.
           ! nm -u build_release/libforkunion_static.a | grep -E 'numa_|mbind'
@@ -656,7 +646,7 @@ jobs:
             | grep -oE "[0-9A-F-]{36}" | head -1)
           test -n "$DEVICE_ID"
           xcrun simctl boot "$DEVICE_ID"
-          xcrun simctl spawn "$DEVICE_ID" "$PWD/build_ios_simulator/forkunion_test_cpp20.app/forkunion_test_cpp20"
+          xcrun simctl spawn "$DEVICE_ID" "$PWD/build_ios_simulator/forkunion_test.app/forkunion_test"
 
   # Each machine profile builds the libraries for one CPU, compile only; the Arm ones build natively on Arm runners, and
   # Clang 22 is the first to know Olympus.

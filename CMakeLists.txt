@@ -112,10 +112,10 @@ target_include_directories(
 )
 target_link_libraries(forkunion_header INTERFACE forkunion_abi)
 
-# C++20 is the floor consumers must clear, not a ceiling: `cxx_std_20` raises a consumer below it and leaves one at 23
-# alone. No `CXX_STANDARD` property here - it governs only a target's own compilation, and an INTERFACE library has
+# C++23 is the floor consumers must clear, not a ceiling: `cxx_std_23` raises a consumer below it and leaves a newer
+# one alone. No `CXX_STANDARD` property here - it governs only a target's own compilation, and an INTERFACE library has
 # none, so it would be a no-op that reads like a cap.
-target_compile_features(forkunion_header INTERFACE cxx_std_20)
+target_compile_features(forkunion_header INTERFACE cxx_std_23)
 
 include(cmake/forkunion_platform.cmake)
 
@@ -181,7 +181,7 @@ add_library(forkunion::abi ALIAS forkunion_abi)
 add_library(forkunion::header ALIAS forkunion_header)
 add_library(forkunion::static ALIAS forkunion_static)
 
-# The pre-compiled libraries inherit C++20 from the header target; keep it strict, without GNU extensions
+# The pre-compiled libraries inherit C++23 from the header target; keep it strict, without GNU extensions
 set_target_properties(${forkunion_libraries_} PROPERTIES CXX_EXTENSIONS OFF)
 
 # Hide everything `forkunion/forkunion.h` does not declare. On its own this exports zero symbols; the visibility pragma
@@ -248,7 +248,7 @@ if (FORKUNION_CPPCHECK_EXECUTABLE)
     add_custom_target(
         cppcheck
         COMMAND
-            ${FORKUNION_CPPCHECK_EXECUTABLE} --enable=all --std=c++20 --verbose --quiet --error-exitcode=1
+            ${FORKUNION_CPPCHECK_EXECUTABLE} --enable=all --std=c++23 --verbose --quiet --error-exitcode=1
             --suppress=missingIncludeSystem --suppress=unusedFunction --suppress=unmatchedSuppression
             --suppress=ConfigurationNotChecked --suppress=knownConditionTrueFalse --suppress=shadowFunction
             --suppress=shadowVariable --suppress=useStlAlgorithm --suppress=noExplicitConstructor
@@ -265,7 +265,7 @@ if (FORKUNION_CLANG_TIDY_EXECUTABLE)
         COMMAND
             ${FORKUNION_CLANG_TIDY_EXECUTABLE} --config-file=${CMAKE_CURRENT_SOURCE_DIR}/.clang-tidy --quiet
             ${CMAKE_CURRENT_SOURCE_DIR}/include/*.hpp ${CMAKE_CURRENT_SOURCE_DIR}/src/*.cpp --
-            -I${CMAKE_CURRENT_SOURCE_DIR}/c -I${CMAKE_CURRENT_SOURCE_DIR}/include -std=c++20
+            -I${CMAKE_CURRENT_SOURCE_DIR}/c -I${CMAKE_CURRENT_SOURCE_DIR}/include -std=c++23
         COMMENT "Running clang-tidy static analysis"
     )
 endif ()
@@ -309,7 +309,7 @@ include(CheckCXXSourceCompiles)
 block()
 # The probe pins the standard `forkunion_header` demands, as a consumer that turns extensions off would otherwise hand
 # it the compiler's computed default, C++98 for `em++`, and a probe that fails to compile reads as needing libatomic.
-set(CMAKE_CXX_STANDARD 20)
+set(CMAKE_CXX_STANDARD 23)
 check_cxx_source_compiles(
     "#include <atomic>
      #include <cstdint>
