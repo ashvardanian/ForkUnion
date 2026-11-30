@@ -49,6 +49,8 @@
 #if (FORKUNION_HAS_GLIBC_ || FORKUNION_OS_APPLE_) && __has_include(<execinfo.h>)
 #include <execinfo.h> // `::backtrace`, `::backtrace_symbols_fd`
 #define FORKUNION_TEST_WITH_BACKTRACE_ 1
+#else
+#define FORKUNION_TEST_WITH_BACKTRACE_ 0
 #endif
 #endif
 
@@ -1980,15 +1982,20 @@ static case_result_t test_caller_affinity_is_preserved() noexcept {
         return case_result_t::skipped("fu::capture_thread_cores is refused on this machine");
     if (original.count() < 2) return case_result_t::skipped("needs 2+ allowed cores"); // ? Too narrow to narrow further
 
-    // Narrow the caller the way `taskset` would: keep the two lowest allowed cores.
+    // Narrow the caller the way `taskset` would, to the two highest allowed cores, so that a core
+    // count read from the affinity mask, as musl's `sysconf` gives, cannot name them.
     fu::core_mask_t narrowed;
     if (!expect_true(fu::succeeded(narrowed.resize()))) return {};
-    std::size_t kept = 0;
-    for (std::size_t cpu = 0; cpu < original.capacity() && kept < 2; ++cpu)
-        if (original.contains(static_cast<fu::core_id_t>(cpu))) narrowed.add(static_cast<fu::core_id_t>(cpu)), ++kept;
+    std::size_t kept = 0, highest_kept = 0;
+    for (std::size_t cpu = original.capacity(); cpu-- != 0 && kept < 2;) {
+        if (!original.contains(static_cast<fu::core_id_t>(cpu))) continue;
+        if (kept++ == 0) highest_kept = cpu;
+        narrowed.add(static_cast<fu::core_id_t>(cpu));
+    }
 
     bool succeeded = fu::succeeded(fu::restore_thread_cores(narrowed)); // ? Applies `narrowed`
     if (succeeded) {
+        expect_true(fu::possible_cores() > highest_kept);
         fu::machine_topology_t topology;
         succeeded = fu::succeeded(topology.harvest()) && topology.logical_cores_count() == 2;
 

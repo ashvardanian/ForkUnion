@@ -81,6 +81,47 @@ inline void set_current_thread_name([[maybe_unused]] char const *thread_name) no
 }
 
 /**
+ *  @brief Hands every <tt>[low, high]</tt> range in a Linux id list - "0", "0-3", "0,2-4" - to @p visit.
+ *  @note One parser for every list the kernel publishes: @c shared_cpu_list, a domain's @c cpulist,
+ *      and @c node/online. Ranges arrive inclusive on both ends, as written.
+ */
+template <typename visitor_type_>
+inline void for_each_id_list_range(char const *line, visitor_type_ &&visit) noexcept {
+    for (char const *cursor = line; *cursor;) {
+        char *next = nullptr;
+        long const low = ::strtol(cursor, &next, 10);
+        if (next == cursor) break; // ? No number left to parse
+        long high = low;
+        cursor = next;
+        if (*cursor == '-') high = ::strtol(cursor + 1, &next, 10), cursor = next;
+        visit(low, high);
+        while (*cursor == ',' || *cursor == ' ' || *cursor == '\n') ++cursor;
+    }
+}
+
+#if FORKUNION_OS_POSIX_
+
+/**
+ *  @brief Reads the first line of a @c /sys or @c /proc file into @p line, newline and all.
+ *  @return false where the file is absent, empty, or its first line did not fit.
+ *  @note Truncation is a failure, not a prefix: a clipped cpulist names fewer cores than the kernel
+ *      does, and would read like a complete answer.
+ */
+inline status_t read_line_at_path(char const *path, std::span<char> line) noexcept {
+    FILE *file = ::fopen(path, "r");
+    if (!file) return status_t::topology_unavailable_k;
+    bool complete = ::fgets(line.data(), static_cast<int>(line.size()), file) != nullptr;
+    ::fclose(file);
+    if (!complete) return status_t::topology_unavailable_k;
+    // Truncation is a failure, not a prefix: a clipped cpulist would read like a complete answer.
+    std::size_t const length = std::strlen(line.data());
+    if (length == line.size() - 1 && line[line.size() - 2] != '\n') return status_t::topology_unavailable_k;
+    return status_t::success_k;
+}
+
+#endif // FORKUNION_OS_POSIX_
+
+/**
  *  @brief Upper bound on core IDs this machine may ever report, for sizing masks and names.
  *
  *  Not the same as <tt>hardware_concurrency()</tt> on Linux, where cores can be hot-plugged and the kernel
@@ -91,6 +132,13 @@ inline std::size_t possible_cores() noexcept {
     DWORD const configured = ::GetActiveProcessorCount(ALL_PROCESSOR_GROUPS);
     if (configured > 0) return static_cast<std::size_t>(configured);
 #elif FORKUNION_OS_POSIX_
+    // musl's `_SC_NPROCESSORS_CONF` counts the affinity mask, so Linux reads the reserved IDs.
+    char line[1024];
+    if (FORKUNION_OS_LINUX_ && succeeded(read_line_at_path("/sys/devices/system/cpu/possible", line))) {
+        long highest = -1;
+        for_each_id_list_range(line, [&](long, long const high) noexcept { highest = max_of(highest, high); });
+        if (highest >= 0) return static_cast<std::size_t>(highest) + 1;
+    }
     // ! Not `_SC_NPROCESSORS_ONLN`: a core that is offline right now still owns an ID, and a mask
     // ! sized to the online count would refuse to name it.
     long const configured = ::sysconf(_SC_NPROCESSORS_CONF);
@@ -425,23 +473,6 @@ inline status_t read_uint_at_path(char const *path, std::size_t &value) noexcept
     return status_t::success_k;
 }
 
-/**
- *  @brief Reads the first line of a @c /sys or @c /proc file into @p line, newline and all.
- *  @return false where the file is absent, empty, or its first line did not fit.
- *  @note Truncation is a failure, not a prefix: a clipped cpulist names fewer cores than the kernel
- *      does, and would read like a complete answer.
- */
-inline status_t read_line_at_path(char const *path, std::span<char> line) noexcept {
-    FILE *file = ::fopen(path, "r");
-    if (!file) return status_t::topology_unavailable_k;
-    bool complete = ::fgets(line.data(), static_cast<int>(line.size()), file) != nullptr;
-    ::fclose(file);
-    if (!complete) return status_t::topology_unavailable_k;
-    // Truncation is a failure, not a prefix: a clipped cpulist would read like a complete answer.
-    std::size_t const length = std::strlen(line.data());
-    if (length == line.size() - 1 && line[line.size() - 2] != '\n') return status_t::topology_unavailable_k;
-    return status_t::success_k;
-}
 #endif // FORKUNION_OS_LINUX_
 #pragma endregion Sysfs Readers
 
@@ -887,25 +918,6 @@ struct compute_domain_t {
 #pragma endregion Domain Descriptors
 
 #pragma region Core Attributes
-
-/**
- *  @brief Hands every <tt>[low, high]</tt> range in a Linux id list - "0", "0-3", "0,2-4" - to @p visit.
- *  @note One parser for every list the kernel publishes: @c shared_cpu_list, a domain's @c cpulist,
- *      and @c node/online. Ranges arrive inclusive on both ends, as written.
- */
-template <typename visitor_type_>
-inline void for_each_id_list_range(char const *line, visitor_type_ &&visit) noexcept {
-    for (char const *cursor = line; *cursor;) {
-        char *next = nullptr;
-        long const low = ::strtol(cursor, &next, 10);
-        if (next == cursor) break; // ? No number left to parse
-        long high = low;
-        cursor = next;
-        if (*cursor == '-') high = ::strtol(cursor + 1, &next, 10), cursor = next;
-        visit(low, high);
-        while (*cursor == ',' || *cursor == ' ' || *cursor == '\n') ++cursor;
-    }
-}
 
 /**
  *  @brief Whether every core in a Linux cpulist line - "0", "0-3", "0,2-4" - belongs to @p cores.

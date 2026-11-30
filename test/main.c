@@ -936,6 +936,10 @@ static void test_symmetric_allocation_stripes_every_domain(fu_capabilities_t mas
 /* GCC nested functions extension test */
 #if defined(__GNUC__) && !defined(__clang__)
 
+/*  Alpine's GCC enables `-Wtrampolines` by default. */
+#pragma GCC diagnostic push
+#pragma GCC diagnostic ignored "-Wtrampolines"
+
 /** The C ABI accepts a GCC nested function as the callback, trampoline and all. */
 static void test_gcc_nested_functions_serve_as_callbacks(fu_capabilities_t mask) {
     fu_pool_t pool = spawn_default_pool("test_gcc_nested", mask, fu_caller_inclusive_k);
@@ -959,6 +963,8 @@ static void test_gcc_nested_functions_serve_as_callbacks(fu_capabilities_t mask)
     expect_(!atomic_load(&out_of_bounds));
     fu_pool_delete(pool);
 }
+
+#pragma GCC diagnostic pop
 
 #endif // defined(__GNUC__) && !defined(__clang__)
 
