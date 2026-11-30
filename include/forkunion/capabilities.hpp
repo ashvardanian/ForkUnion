@@ -170,7 +170,7 @@ struct x86_pause_t {
     /** Any waited word - a @c std::atomic object or a bare address - the hint watches nothing. */
     template <typename watched_type_, typename value_type_, typename thread_index_type_,
               typename bound_type_ = wait_capped_t>
-    inline void operator()(watched_type_ const &, value_type_, thread_index_type_, bound_type_ = {}) const noexcept {
+    static void operator()(watched_type_ const &, value_type_, thread_index_type_, bound_type_ = {}) noexcept {
 #if FORKUNION_HAS_INLINE_ASM_
         __asm__ __volatile__("pause");
 #else
@@ -181,13 +181,13 @@ struct x86_pause_t {
     /** One hint while @p watched reads @p observed. Returns at once, so the caller loops on its own
      *  condition. */
     template <typename watched_type_, typename value_type_>
-    inline void wait_until_changed(watched_type_ const &watched, value_type_ const observed) const noexcept {
-        (*this)(watched, observed, std::size_t {0}, wait_uncapped_k);
+    static void wait_until_changed(watched_type_ const &watched, value_type_ const observed) noexcept {
+        operator()(watched, observed, std::size_t {0}, wait_uncapped_k);
     }
 
     /** Wakes nobody: no waiter sleeps on the word. */
     template <typename watched_type_>
-    inline void notify_waiters(watched_type_ const &) const noexcept {}
+    static void notify_waiters(watched_type_ const &) noexcept {}
 };
 #endif // FORKUNION_TARGET_X8664_PAUSE
 
@@ -304,8 +304,8 @@ struct x86_tpause_t {
     /** Waits until a deadline ~1 micro-second ahead, for a loop that also guards another line.
      *  Accepts a @c std::atomic object or a bare @c std::atomic_ref-owned word alike. */
     template <typename watched_type_, typename value_type_, typename thread_index_type_>
-    inline void operator()(watched_type_ const &watched, value_type_ const observed, thread_index_type_,
-                           wait_capped_t = {}) const noexcept {
+    static void operator()(watched_type_ const &watched, value_type_ const observed, thread_index_type_,
+                           wait_capped_t = {}) noexcept {
         if (!x86_arm_monitor(watched, observed)) return;
         std::uint64_t const span = x86_tsc_cycles_per_micro() / (1000 / x86_umwait_shallow_deadline_nanos_k);
         x86_umwait_until(x86_now_tsc() + span, x86_umwait_shallow_c01_k);
@@ -313,8 +313,8 @@ struct x86_tpause_t {
 
     /** Waits for the store with no effective cap, for a single-word loop. */
     template <typename watched_type_, typename value_type_, typename thread_index_type_>
-    inline void operator()(watched_type_ const &watched, value_type_ const observed, thread_index_type_,
-                           wait_uncapped_t) const noexcept {
+    static void operator()(watched_type_ const &watched, value_type_ const observed, thread_index_type_,
+                           wait_uncapped_t) noexcept {
         if (!x86_arm_monitor(watched, observed)) return;
         x86_umwait_until(x86_umwait_uncapped_deadline_k, x86_umwait_shallow_c01_k);
     }
@@ -322,13 +322,13 @@ struct x86_tpause_t {
     /** One uncapped monitored wait on @p watched while it reads @p observed. May return early, so
      *  the caller loops on its own condition. */
     template <typename watched_type_, typename value_type_>
-    inline void wait_until_changed(watched_type_ const &watched, value_type_ const observed) const noexcept {
-        (*this)(watched, observed, std::size_t {0}, wait_uncapped_k);
+    static void wait_until_changed(watched_type_ const &watched, value_type_ const observed) noexcept {
+        operator()(watched, observed, std::size_t {0}, wait_uncapped_k);
     }
 
     /** Wakes nobody: the store that changed the word already ended every monitored wait on it. */
     template <typename watched_type_>
-    inline void notify_waiters(watched_type_ const &) const noexcept {}
+    static void notify_waiters(watched_type_ const &) noexcept {}
 };
 
 /**
@@ -350,8 +350,8 @@ struct x86_tpause_saturated_t {
 
     /** Rare-wake wait: a quarter-microsecond deadline in the deeper C0.2 state. */
     template <typename watched_type_, typename value_type_, typename thread_index_type_>
-    inline void operator()(watched_type_ const &watched, value_type_ const observed, thread_index_type_,
-                           wait_capped_t = {}) const noexcept {
+    static void operator()(watched_type_ const &watched, value_type_ const observed, thread_index_type_,
+                           wait_capped_t = {}) noexcept {
         if (!x86_arm_monitor(watched, observed)) return;
         std::uint64_t const span = x86_tsc_cycles_per_micro() / (1000 / x86_umwait_deeper_deadline_nanos_k);
         x86_umwait_until(x86_now_tsc() + span, x86_umwait_deeper_c02_k);
@@ -359,8 +359,8 @@ struct x86_tpause_saturated_t {
 
     /** Critical-chain wait: uncapped, but shallow - the waking store must land instantly. */
     template <typename watched_type_, typename value_type_, typename thread_index_type_>
-    inline void operator()(watched_type_ const &watched, value_type_ const observed, thread_index_type_,
-                           wait_uncapped_t) const noexcept {
+    static void operator()(watched_type_ const &watched, value_type_ const observed, thread_index_type_,
+                           wait_uncapped_t) noexcept {
         if (!x86_arm_monitor(watched, observed)) return;
         x86_umwait_until(x86_umwait_uncapped_deadline_k, x86_umwait_shallow_c01_k);
     }
@@ -368,13 +368,13 @@ struct x86_tpause_saturated_t {
     /** One uncapped monitored wait on @p watched while it reads @p observed. May return early, so
      *  the caller loops on its own condition. */
     template <typename watched_type_, typename value_type_>
-    inline void wait_until_changed(watched_type_ const &watched, value_type_ const observed) const noexcept {
-        (*this)(watched, observed, std::size_t {0}, wait_uncapped_k);
+    static void wait_until_changed(watched_type_ const &watched, value_type_ const observed) noexcept {
+        operator()(watched, observed, std::size_t {0}, wait_uncapped_k);
     }
 
     /** Wakes nobody: the store that changed the word already ended every monitored wait on it. */
     template <typename watched_type_>
-    inline void notify_waiters(watched_type_ const &) const noexcept {}
+    static void notify_waiters(watched_type_ const &) noexcept {}
 };
 #endif // FORKUNION_TARGET_X8664_TPAUSE
 
@@ -387,7 +387,7 @@ struct arm64_yield_t {
     /** Any waited word - a @c std::atomic object or a bare address - the hint watches nothing. */
     template <typename watched_type_, typename value_type_, typename thread_index_type_,
               typename bound_type_ = wait_capped_t>
-    inline void operator()(watched_type_ const &, value_type_, thread_index_type_, bound_type_ = {}) const noexcept {
+    static void operator()(watched_type_ const &, value_type_, thread_index_type_, bound_type_ = {}) noexcept {
 #if FORKUNION_HAS_INLINE_ASM_
         __asm__ __volatile__("yield");
 #else
@@ -398,13 +398,13 @@ struct arm64_yield_t {
     /** One hint while @p watched reads @p observed. Returns at once, so the caller loops on its own
      *  condition. */
     template <typename watched_type_, typename value_type_>
-    inline void wait_until_changed(watched_type_ const &watched, value_type_ const observed) const noexcept {
-        (*this)(watched, observed, std::size_t {0}, wait_uncapped_k);
+    static void wait_until_changed(watched_type_ const &watched, value_type_ const observed) noexcept {
+        operator()(watched, observed, std::size_t {0}, wait_uncapped_k);
     }
 
     /** Wakes nobody: no waiter sleeps on the word. */
     template <typename watched_type_>
-    inline void notify_waiters(watched_type_ const &) const noexcept {}
+    static void notify_waiters(watched_type_ const &) noexcept {}
 };
 #endif // FORKUNION_TARGET_ARM64_YIELD
 
@@ -469,14 +469,14 @@ struct arm64_wfe_t {
 
     /** Spins on @c YIELD, for a loop that also guards another line. */
     template <typename watched_type_, typename value_type_, typename thread_index_type_>
-    inline void operator()(watched_type_ const &, value_type_, thread_index_type_, wait_capped_t = {}) const noexcept {
+    static void operator()(watched_type_ const &, value_type_, thread_index_type_, wait_capped_t = {}) noexcept {
         __asm__ __volatile__("yield");
     }
 
     /** Sleeps until a store clears the monitor, for a single-word loop. */
     template <typename watched_type_, typename value_type_, typename thread_index_type_>
-    inline void operator()(watched_type_ const &watched, value_type_ const observed, thread_index_type_,
-                           wait_uncapped_t) const noexcept {
+    static void operator()(watched_type_ const &watched, value_type_ const observed, thread_index_type_,
+                           wait_uncapped_t) noexcept {
         if (!arm64_arm_monitor(watched_address(watched), observed)) return;
         __asm__ __volatile__("wfe" ::: "memory");
     }
@@ -484,13 +484,13 @@ struct arm64_wfe_t {
     /** One uncapped monitored wait on @p watched while it reads @p observed. May return early, so
      *  the caller loops on its own condition. */
     template <typename watched_type_, typename value_type_>
-    inline void wait_until_changed(watched_type_ const &watched, value_type_ const observed) const noexcept {
-        (*this)(watched, observed, std::size_t {0}, wait_uncapped_k);
+    static void wait_until_changed(watched_type_ const &watched, value_type_ const observed) noexcept {
+        operator()(watched, observed, std::size_t {0}, wait_uncapped_k);
     }
 
     /** Wakes nobody: the store that changed the word already ended every monitored wait on it. */
     template <typename watched_type_>
-    inline void notify_waiters(watched_type_ const &) const noexcept {}
+    static void notify_waiters(watched_type_ const &) noexcept {}
 };
 #endif // FORKUNION_TARGET_ARM64_WFE
 
@@ -522,16 +522,16 @@ struct arm64_wfet_t {
     /** Waits with a ~1 micro-second cap, for a loop that also guards another line. Accepts a
      *  @c std::atomic object or a bare @c std::atomic_ref-owned word alike. */
     template <typename watched_type_, typename value_type_, typename thread_index_type_>
-    inline void operator()(watched_type_ const &watched, value_type_ const observed, thread_index_type_,
-                           wait_capped_t = {}) const noexcept {
+    static void operator()(watched_type_ const &watched, value_type_ const observed, thread_index_type_,
+                           wait_capped_t = {}) noexcept {
         if (!arm64_arm_monitor(watched_address(watched), observed)) return;
         wfet_one_micro_();
     }
 
     /** Waits with no cap, for a single-word loop where the armed line is the only wake source. */
     template <typename watched_type_, typename value_type_, typename thread_index_type_>
-    inline void operator()(watched_type_ const &watched, value_type_ const observed, thread_index_type_,
-                           wait_uncapped_t) const noexcept {
+    static void operator()(watched_type_ const &watched, value_type_ const observed, thread_index_type_,
+                           wait_uncapped_t) noexcept {
         if (!arm64_arm_monitor(watched_address(watched), observed)) return;
         // `WFE` returns on the monitor-clearing store; Apple's event stream is a periodic safety net.
         __asm__ __volatile__("wfe" ::: "memory");
@@ -540,17 +540,17 @@ struct arm64_wfet_t {
     /** One uncapped monitored wait on @p watched while it reads @p observed. May return early, so
      *  the caller loops on its own condition. */
     template <typename watched_type_, typename value_type_>
-    inline void wait_until_changed(watched_type_ const &watched, value_type_ const observed) const noexcept {
-        (*this)(watched, observed, std::size_t {0}, wait_uncapped_k);
+    static void wait_until_changed(watched_type_ const &watched, value_type_ const observed) noexcept {
+        operator()(watched, observed, std::size_t {0}, wait_uncapped_k);
     }
 
     /** Wakes nobody: the store that changed the word already ended every monitored wait on it. */
     template <typename watched_type_>
-    inline void notify_waiters(watched_type_ const &) const noexcept {}
+    static void notify_waiters(watched_type_ const &) noexcept {}
 
   private:
     /** Enters a timed wait with a deadline ~1 micro-second ahead of the generic timer. */
-    static inline void wfet_one_micro_() noexcept {
+    static void wfet_one_micro_() noexcept {
         std::uint64_t cntfrq_el0, cntvct_el0;
         // Read the timer frequency (ticks per second)
         __asm__ __volatile__("mrs %0, CNTFRQ_EL0" : "=r"(cntfrq_el0));
@@ -585,7 +585,7 @@ struct riscv64_pause_t {
     /** Any waited word - a @c std::atomic object or a bare address - the hint watches nothing. */
     template <typename watched_type_, typename value_type_, typename thread_index_type_,
               typename bound_type_ = wait_capped_t>
-    inline void operator()(watched_type_ const &, value_type_, thread_index_type_, bound_type_ = {}) const noexcept {
+    static void operator()(watched_type_ const &, value_type_, thread_index_type_, bound_type_ = {}) noexcept {
         // Zihintpause `PAUSE` is `FENCE W, 0`; the mnemonic needs `-march=...+zihintpause` to assemble,
         // so the fixed encoding is emitted directly - it decodes as a no-op fence on cores without it.
         __asm__ __volatile__(".4byte 0x0100000f");
@@ -594,13 +594,13 @@ struct riscv64_pause_t {
     /** One hint while @p watched reads @p observed. Returns at once, so the caller loops on its own
      *  condition. */
     template <typename watched_type_, typename value_type_>
-    inline void wait_until_changed(watched_type_ const &watched, value_type_ const observed) const noexcept {
-        (*this)(watched, observed, std::size_t {0}, wait_uncapped_k);
+    static void wait_until_changed(watched_type_ const &watched, value_type_ const observed) noexcept {
+        operator()(watched, observed, std::size_t {0}, wait_uncapped_k);
     }
 
     /** Wakes nobody: no waiter sleeps on the word. */
     template <typename watched_type_>
-    inline void notify_waiters(watched_type_ const &) const noexcept {}
+    static void notify_waiters(watched_type_ const &) noexcept {}
 };
 #endif // FORKUNION_TARGET_RISCV64_PAUSE
 
@@ -636,8 +636,8 @@ struct riscv64_wrs_t {
     /** Waits with the implementation-bounded short timeout, for a loop that also guards another
      *  line. Accepts a @c std::atomic object or a bare @c std::atomic_ref-owned word alike. */
     template <typename watched_type_, typename value_type_, typename thread_index_type_>
-    inline void operator()(watched_type_ const &watched, value_type_ const observed, thread_index_type_,
-                           wait_capped_t = {}) const noexcept {
+    static void operator()(watched_type_ const &watched, value_type_ const observed, thread_index_type_,
+                           wait_capped_t = {}) noexcept {
         if (!arm_reservation_(watched_address(watched), observed)) return;
         // WRS.STO: wait for the reservation set, short bounded timeout.
         __asm__ __volatile__(".4byte 0x01d00073" ::: "memory");
@@ -645,8 +645,8 @@ struct riscv64_wrs_t {
 
     /** Waits unbounded, for a single-word loop where the reservation is the only wake source. */
     template <typename watched_type_, typename value_type_, typename thread_index_type_>
-    inline void operator()(watched_type_ const &watched, value_type_ const observed, thread_index_type_,
-                           wait_uncapped_t) const noexcept {
+    static void operator()(watched_type_ const &watched, value_type_ const observed, thread_index_type_,
+                           wait_uncapped_t) noexcept {
         if (!arm_reservation_(watched_address(watched), observed)) return;
         // WRS.NTO: wait for the reservation set, no timeout.
         __asm__ __volatile__(".4byte 0x00d00073" ::: "memory");
@@ -655,13 +655,13 @@ struct riscv64_wrs_t {
     /** One uncapped monitored wait on @p watched while it reads @p observed. May return early, so
      *  the caller loops on its own condition. */
     template <typename watched_type_, typename value_type_>
-    inline void wait_until_changed(watched_type_ const &watched, value_type_ const observed) const noexcept {
-        (*this)(watched, observed, std::size_t {0}, wait_uncapped_k);
+    static void wait_until_changed(watched_type_ const &watched, value_type_ const observed) noexcept {
+        operator()(watched, observed, std::size_t {0}, wait_uncapped_k);
     }
 
     /** Wakes nobody: the store that changed the word already ended every monitored wait on it. */
     template <typename watched_type_>
-    inline void notify_waiters(watched_type_ const &) const noexcept {}
+    static void notify_waiters(watched_type_ const &) noexcept {}
 
   private:
     /**
@@ -673,7 +673,7 @@ struct riscv64_wrs_t {
      *  in-place @c std::atomic_ref-owned words route here.
      */
     template <typename value_type_>
-    static inline bool arm_reservation_(void const *watched_address, value_type_ const observed) noexcept {
+    static bool arm_reservation_(void const *watched_address, value_type_ const observed) noexcept {
 
         // Compare bit patterns, so an enum or any trivially-copyable word works unchanged.
         std::uint64_t observed_bits = 0;
@@ -712,20 +712,20 @@ struct ppc64_yield_t {
     /** Any waited word - a @c std::atomic object or a bare address - the hint watches nothing. */
     template <typename watched_type_, typename value_type_, typename thread_index_type_,
               typename bound_type_ = wait_capped_t>
-    inline void operator()(watched_type_ const &, value_type_, thread_index_type_, bound_type_ = {}) const noexcept {
+    static void operator()(watched_type_ const &, value_type_, thread_index_type_, bound_type_ = {}) noexcept {
         __asm__ __volatile__("or 1,1,1\n\tor 2,2,2");
     }
 
     /** One hint while @p watched reads @p observed. Returns at once, so the caller loops on its own
      *  condition. */
     template <typename watched_type_, typename value_type_>
-    inline void wait_until_changed(watched_type_ const &watched, value_type_ const observed) const noexcept {
-        (*this)(watched, observed, std::size_t {0}, wait_uncapped_k);
+    static void wait_until_changed(watched_type_ const &watched, value_type_ const observed) noexcept {
+        operator()(watched, observed, std::size_t {0}, wait_uncapped_k);
     }
 
     /** Wakes nobody: no waiter sleeps on the word. */
     template <typename watched_type_>
-    inline void notify_waiters(watched_type_ const &) const noexcept {}
+    static void notify_waiters(watched_type_ const &) noexcept {}
 };
 #endif // FORKUNION_TARGET_PPC64_YIELD
 
@@ -739,7 +739,7 @@ struct ppc64_pause_t {
     /** Any waited word - a @c std::atomic object or a bare address - the hint watches nothing. */
     template <typename watched_type_, typename value_type_, typename thread_index_type_,
               typename bound_type_ = wait_capped_t>
-    inline void operator()(watched_type_ const &, value_type_, thread_index_type_, bound_type_ = {}) const noexcept {
+    static void operator()(watched_type_ const &, value_type_, thread_index_type_, bound_type_ = {}) noexcept {
         // `wait 2,0` is encoded directly, as Linux's `PPC_WAIT` does, so any assembler takes it.
         __asm__ __volatile__(".4byte 0x7c40003c");
     }
@@ -747,13 +747,13 @@ struct ppc64_pause_t {
     /** One hint while @p watched reads @p observed. Returns at once, so the caller loops on its own
      *  condition. */
     template <typename watched_type_, typename value_type_>
-    inline void wait_until_changed(watched_type_ const &watched, value_type_ const observed) const noexcept {
-        (*this)(watched, observed, std::size_t {0}, wait_uncapped_k);
+    static void wait_until_changed(watched_type_ const &watched, value_type_ const observed) noexcept {
+        operator()(watched, observed, std::size_t {0}, wait_uncapped_k);
     }
 
     /** Wakes nobody: no waiter sleeps on the word. */
     template <typename watched_type_>
-    inline void notify_waiters(watched_type_ const &) const noexcept {}
+    static void notify_waiters(watched_type_ const &) noexcept {}
 };
 #endif // FORKUNION_TARGET_PPC64_PAUSE
 
@@ -783,8 +783,8 @@ struct wasm_wait_t {
      *  timeout, for a loop guarding another line too; a 1- or 2-byte watch returns at once, and its
      *  caller spins on it. */
     template <typename watched_type_, typename value_type_, typename thread_index_type_>
-    inline void operator()(watched_type_ const &watched, value_type_ const observed, thread_index_type_,
-                           wait_capped_t = {}) const noexcept {
+    static void operator()(watched_type_ const &watched, value_type_ const observed, thread_index_type_,
+                           wait_capped_t = {}) noexcept {
         static_assert(sizeof(value_type_) <= 8, "wasm waits on at most a 64-bit word");
         if constexpr (sizeof(value_type_) == 4) {
             void *const address = const_cast<void *>(watched_address(watched));
@@ -802,18 +802,18 @@ struct wasm_wait_t {
 
     /** Spins, since the uncapped waiter may be a browser's main thread. */
     template <typename watched_type_, typename value_type_, typename thread_index_type_>
-    inline void operator()(watched_type_ const &, value_type_, thread_index_type_, wait_uncapped_t) const noexcept {}
+    static void operator()(watched_type_ const &, value_type_, thread_index_type_, wait_uncapped_t) noexcept {}
 
     /** One uncapped turn while @p watched reads @p observed, which spins. Returns at once, so the
      *  caller loops on its own condition. */
     template <typename watched_type_, typename value_type_>
-    inline void wait_until_changed(watched_type_ const &watched, value_type_ const observed) const noexcept {
-        (*this)(watched, observed, std::size_t {0}, wait_uncapped_k);
+    static void wait_until_changed(watched_type_ const &watched, value_type_ const observed) noexcept {
+        operator()(watched, observed, std::size_t {0}, wait_uncapped_k);
     }
 
     /** Wakes nobody: an uncapped wait never sleeps on the word. */
     template <typename watched_type_>
-    inline void notify_waiters(watched_type_ const &) const noexcept {}
+    static void notify_waiters(watched_type_ const &) noexcept {}
 };
 #endif // FORKUNION_TARGET_WASM_WAIT
 
@@ -863,21 +863,21 @@ using preferred_yield_t = standard_yield_t;
  */
 struct x86_cache_hints_t {
     static constexpr capabilities_t capability_k = capability_x86_cldemote_k;
-    inline void operator()(void const *address, demote_line_t) const noexcept {
+    static void operator()(void const *address, demote_line_t) noexcept {
 #if FORKUNION_HAS_INLINE_ASM_
         __asm__ __volatile__(".byte 0x0f, 0x1c, 0x00" ::"a"(address) : "memory"); // ? `cldemote (%rax)`
 #else
         _mm_cldemote(address); // ? The same `0F 1C /0` hint; `<immintrin.h>`, VS 2019 16.2+
 #endif
     }
-    inline void operator()(void const *address, promote_line_t) const noexcept {
+    static void operator()(void const *address, promote_line_t) noexcept {
 #if FORKUNION_HAS_INLINE_ASM_
         __asm__ __volatile__(".byte 0x0f, 0x0d, 0x08" ::"a"(address) : "memory"); // ? `prefetchw (%rax)`
 #else
         _m_prefetchw(address); // ? `<intrin.h>`; PREFETCHW is a Windows 8.1 x64 install requirement
 #endif
     }
-    inline void operator()(void const *address, prefetch_line_t) const noexcept {
+    static void operator()(void const *address, prefetch_line_t) noexcept {
 #if FORKUNION_HAS_INLINE_ASM_
         __asm__ __volatile__("prefetcht1 (%0)" ::"r"(address) : "memory");
 #else
@@ -901,13 +901,13 @@ struct x86_cache_hints_t {
  */
 struct arm64_cache_hints_t {
     static constexpr capabilities_t capability_k = capability_arm64_dc_cvac_k;
-    inline void operator()(void const *address, demote_line_t) const noexcept {
+    static void operator()(void const *address, demote_line_t) noexcept {
         __asm__ __volatile__("dc cvac, %0" ::"r"(address) : "memory");
     }
-    inline void operator()(void const *address, promote_line_t) const noexcept {
+    static void operator()(void const *address, promote_line_t) noexcept {
         __asm__ __volatile__("prfm pstl1keep, [%0]" ::"r"(address) : "memory");
     }
-    inline void operator()(void const *address, prefetch_line_t) const noexcept {
+    static void operator()(void const *address, prefetch_line_t) noexcept {
         __asm__ __volatile__("prfm pldl2keep, [%0]" ::"r"(address) : "memory");
     }
 };
@@ -925,15 +925,15 @@ struct arm64_cache_hints_t {
  */
 struct arm64_prefetch_cache_hints_t {
     static constexpr capabilities_t capability_k = capabilities_unknown_k;
-    inline void operator()(void const *, demote_line_t) const noexcept {}
-    inline void operator()(void const *address, promote_line_t) const noexcept {
+    static void operator()(void const *, demote_line_t) noexcept {}
+    static void operator()(void const *address, promote_line_t) noexcept {
 #if FORKUNION_HAS_INLINE_ASM_
         __asm__ __volatile__("prfm pstl1keep, [%0]" ::"r"(address) : "memory");
 #else
         __prefetch2(address, 0x10); // ? `prfm pstl1keep, [x0]`; `<intrin.h>`, VS 2019 16.1+
 #endif
     }
-    inline void operator()(void const *address, prefetch_line_t) const noexcept {
+    static void operator()(void const *address, prefetch_line_t) noexcept {
 #if FORKUNION_HAS_INLINE_ASM_
         __asm__ __volatile__("prfm pldl2keep, [%0]" ::"r"(address) : "memory");
 #else
@@ -954,12 +954,12 @@ struct arm64_prefetch_cache_hints_t {
  */
 struct riscv64_cache_hints_t {
     static constexpr capabilities_t capability_k = capabilities_unknown_k;
-    inline void operator()(void const *, demote_line_t) const noexcept {}
-    inline void operator()(void const *address, promote_line_t) const noexcept {
+    static void operator()(void const *, demote_line_t) noexcept {}
+    static void operator()(void const *address, promote_line_t) noexcept {
         register void const *address_register __asm__("a0") = address;
         __asm__ __volatile__(".4byte 0x00356013" ::"r"(address_register) : "memory"); // ? `prefetch.w 0(a0)`
     }
-    inline void operator()(void const *address, prefetch_line_t) const noexcept {
+    static void operator()(void const *address, prefetch_line_t) noexcept {
         register void const *address_register __asm__("a0") = address;
         __asm__ __volatile__(".4byte 0x00156013" ::"r"(address_register) : "memory"); // ? `prefetch.r 0(a0)`
     }
@@ -977,15 +977,15 @@ struct riscv64_cache_hints_t {
  */
 struct riscv64_cbo_cache_hints_t {
     static constexpr capabilities_t capability_k = capability_riscv64_zicbom_k;
-    inline void operator()(void const *address, demote_line_t) const noexcept {
+    static void operator()(void const *address, demote_line_t) noexcept {
         register void const *address_register __asm__("a0") = address;
         __asm__ __volatile__(".4byte 0x0015200f" ::"r"(address_register) : "memory"); // ? `cbo.clean (a0)`
     }
-    inline void operator()(void const *address, promote_line_t) const noexcept {
+    static void operator()(void const *address, promote_line_t) noexcept {
         register void const *address_register __asm__("a0") = address;
         __asm__ __volatile__(".4byte 0x00356013" ::"r"(address_register) : "memory"); // ? `prefetch.w 0(a0)`
     }
-    inline void operator()(void const *address, prefetch_line_t) const noexcept {
+    static void operator()(void const *address, prefetch_line_t) noexcept {
         register void const *address_register __asm__("a0") = address;
         __asm__ __volatile__(".4byte 0x00156013" ::"r"(address_register) : "memory"); // ? `prefetch.r 0(a0)`
     }

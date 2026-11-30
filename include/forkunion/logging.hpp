@@ -87,7 +87,7 @@ struct log_memory_volume_t {
      *  @note Output is truncated to fit and always NUL-terminated; escape sequences count against
      *      the budget, so allow 64 bytes for colored output.
      */
-    void operator()(std::size_t bytes, char *buffer, std::size_t buffer_size, logging_colors_t colors) const noexcept {
+    static void operator()(std::size_t bytes, char *buffer, std::size_t buffer_size, logging_colors_t colors) noexcept {
 
         char const *value_color = colors.bold_white();
         char const *unit_color = colors.dim();
@@ -134,9 +134,8 @@ struct log_core_range_t {
      *      the middle is elided with an ellipsis.
      *  @note Truncated to fit and always NUL-terminated; allow 256 bytes for colored output.
      */
-    void operator()( //
-        std::span<core_id_t const> core_ids, char *buffer, std::size_t buffer_size,
-        logging_colors_t colors) const noexcept {
+    static void operator()( //
+        std::span<core_id_t const> core_ids, char *buffer, std::size_t buffer_size, logging_colors_t colors) noexcept {
 
         std::size_t const count = core_ids.size();
         if (count == 0) {
@@ -194,8 +193,8 @@ struct log_numa_topology_t {
      *  @note Each row assembles in a 1024-byte line buffer, so an unusually wide row is truncated.
      */
     template <std::size_t max_page_sizes_, typename allocator_type_>
-    void operator()(machine_topology<max_page_sizes_, allocator_type_> const &topology, logging_colors_t colors,
-                    std::FILE *output = stdout) const noexcept {
+    static void operator()(machine_topology<max_page_sizes_, allocator_type_> const &topology, logging_colors_t colors,
+                           std::FILE *output = stdout) noexcept {
 
         // Line buffer for assembly
         char line_buffer[1024];
@@ -312,7 +311,7 @@ struct log_capabilities_t {
      *  @param[in] output Destination stream, defaulting to @c stdout.
      *  @note An empty row prints "None detected".
      */
-    void operator()(capabilities_t caps, logging_colors_t colors, std::FILE *output = stdout) const noexcept {
+    static void operator()(capabilities_t caps, logging_colors_t colors, std::FILE *output = stdout) noexcept {
 
         constexpr unsigned int os_facilities_k =
             capability_os_threads_k | capability_topology_k | capability_place_threads_by_affinity_k |

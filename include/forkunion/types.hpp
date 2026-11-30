@@ -2018,20 +2018,20 @@ struct standard_yield_t {
     /** Any waited word - a @c std::atomic object or a bare address - the yield watches nothing. */
     template <typename watched_type_, typename value_type_, typename thread_index_type_,
               typename bound_type_ = wait_capped_t>
-    inline void operator()(watched_type_ const &, value_type_, thread_index_type_, bound_type_ = {}) const noexcept {
+    static void operator()(watched_type_ const &, value_type_, thread_index_type_, bound_type_ = {}) noexcept {
         std::this_thread::yield();
     }
 
     /** One hint while @p watched reads @p observed. Returns at once, so the caller loops on its own
      *  condition. */
     template <typename watched_type_, typename value_type_>
-    inline void wait_until_changed(watched_type_ const &watched, value_type_ const observed) const noexcept {
-        (*this)(watched, observed, std::size_t {0}, wait_uncapped_k);
+    static void wait_until_changed(watched_type_ const &watched, value_type_ const observed) noexcept {
+        operator()(watched, observed, std::size_t {0}, wait_uncapped_k);
     }
 
     /** Wakes nobody: no waiter sleeps on the word. */
     template <typename watched_type_>
-    inline void notify_waiters(watched_type_ const &) const noexcept {}
+    static void notify_waiters(watched_type_ const &) noexcept {}
 };
 
 /**
@@ -2074,9 +2074,9 @@ inline constexpr prefetch_line_t prefetch_line_k {};
  */
 struct standard_cache_hints_t {
     static constexpr capabilities_t capability_k = capabilities_unknown_k;
-    inline void operator()(void const *, demote_line_t) const noexcept {}
-    inline void operator()(void const *, promote_line_t) const noexcept {}
-    inline void operator()(void const *, prefetch_line_t) const noexcept {}
+    static void operator()(void const *, demote_line_t) noexcept {}
+    static void operator()(void const *, promote_line_t) noexcept {}
+    static void operator()(void const *, prefetch_line_t) noexcept {}
 };
 
 /**

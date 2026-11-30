@@ -851,7 +851,7 @@ using flat_pool_t = flat_pool<>;
 /** Does nothing on every thread, the default fork for a @c broadcast_join needing only a join. */
 struct broadcasted_noop_t {
     template <std::unsigned_integral index_type_>
-    void operator()(index_type_) const noexcept {}
+    static void operator()(index_type_) noexcept {}
 };
 
 /** A pool the high-level APIs accept: it counts threads and broadcasts a fork however passed. */
