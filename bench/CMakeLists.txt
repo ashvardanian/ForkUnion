@@ -44,12 +44,7 @@ endif ()
 # Both demo benchmarks share identical wiring and pick their waiter at compile time through `preferred_yield_t`.
 function (forkunion_add_benchmark target_ source_)
     add_executable(${target_} ${source_})
-    set_target_properties(
-        ${target_}
-        PROPERTIES CXX_STANDARD 23
-                   CXX_STANDARD_REQUIRED ON
-                   CXX_EXTENSIONS OFF
-    )
+    set_target_properties(${target_} PROPERTIES CXX_EXTENSIONS OFF)
     target_link_libraries(${target_} PRIVATE forkunion_static forkunion_warnings)
 
     # `harness.hpp` reads the environment through `std::getenv`, which MSVC flags in favour of `_dupenv_s`.

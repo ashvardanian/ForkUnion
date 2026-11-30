@@ -61,8 +61,6 @@ class spin_mutex {
 
 using spin_mutex_t = spin_mutex<>;
 
-#if defined(__cpp_lib_atomic_ref) && defined(__cpp_lib_bit_cast)
-
 /**
  *  @brief A fair mutex: callers enter in the order they arrived, each waiting through
  *      @p micro_yield_type_ and parking in the OS once its spin budget runs out, so a long hold
@@ -152,8 +150,6 @@ class fair_mutex {
 /** The fair mutex on the waiter and reference this unit may run with no runtime probe; a unit that
  *  dispatches per CPU class names @c fair_mutex with that class's waiter and reference instead. */
 using fair_mutex_t = fair_mutex<preferred_yield_t, preferred_atomic_ref>;
-
-#endif // __cpp_lib_atomic_ref && __cpp_lib_bit_cast
 
 } // namespace forkunion
 } // namespace ashvardanian

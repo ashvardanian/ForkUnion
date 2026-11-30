@@ -12,6 +12,7 @@
 #undef NDEBUG // ! A test's oracle must stay live in every build
 
 #include <cctype>  // `std::tolower`
+#include <cerrno>  // `errno`, `EINTR`, `ETIMEDOUT`
 #include <cmath>   // `std::llround`, `std::isfinite`
 #include <csignal> // `std::signal`, `std::raise`
 #include <cstddef> // `std::ptrdiff_t`
@@ -2350,15 +2351,34 @@ static case_result_t test_atomic_ref_keeps_its_contract() noexcept {
     return {};
 }
 
-/** A waiter's two parking verbs, between two threads that hand a round back and forth: each loops
- *  on @c wait_until_changed until the other's store moves its 64-bit word, whose low half never
- *  changes, and @c notify_waiters after a store wakes nobody and costs nothing. */
+#if FORKUNION_OS_LINUX_ && FORKUNION_WITH_OS_THREADS
+
+/** A kernel wait with a timeout and no store expires on its own, which pins the timeout's layout on
+ *  each ABI, the time64-only ones included. */
+static case_result_t test_os_wait_on_word_expires_without_a_store() noexcept {
+    std::uint32_t const word = 0;
+    constexpr std::size_t timeout_micros_k = 10'000;
+    auto const started = std::chrono::steady_clock::now();
+    do {
+        errno = 0;
+        fu::os_wait_on_word(&word, std::uint32_t {0}, timeout_micros_k);
+    } while (errno == EINTR);
+    expect_equal(errno, ETIMEDOUT);
+    expect_true(std::chrono::steady_clock::now() - started >= std::chrono::microseconds {timeout_micros_k});
+    return {};
+}
+#endif
+
+/** A waiter's parking verbs, between two threads that hand a round back and forth: each loops on
+ *  @c wait_until_changed until the other's store moves its 64-bit word, whose low half never
+ *  changes, and @c notify_waiters after a store wakes nobody and costs nothing. In even rounds the
+ *  first thread also takes one capped wait on a word that cannot move yet, so that path arms. */
 template <typename waiter_type_>
 static case_result_t test_waiter_waits_until_changed() noexcept {
     if (waiter_type_::capability_k & ~fu::runtime_capabilities())
         return case_result_t::skipped("needs waiter_type_::capability_k");
     constexpr std::uint64_t high_half_k = std::uint64_t {1} << 32;
-    std::size_t const rounds = scaled_iterations(20'000);
+    std::size_t const rounds = fu::max_of(scaled_iterations(20'000), std::size_t {2});
     alignas(fu::default_alignment_k) std::uint64_t served = 0;
     alignas(fu::default_alignment_k) std::uint64_t returned = 0;
     waiter_type_ const waiter;
@@ -2371,6 +2391,8 @@ static case_result_t test_waiter_waits_until_changed() noexcept {
         for (std::size_t round = 1; round <= rounds; ++round) {
             std::uint64_t const before = (round - 1) * high_half_k;
             if (thread == 0) {
+                // ? The peer moves `awaited` only after this store, so the capped wait arms.
+                if (round % 2 == 0) waiter(&awaited, before, thread);
                 fu::standard_atomic_ref<std::uint64_t>(moved).store(round * high_half_k, std::memory_order_release);
                 waiter.notify_waiters(&moved);
             }
@@ -2578,6 +2600,9 @@ int main(int argc, char **argv) {
 #if FORKUNION_TARGET_WASM_WAIT
     run_test_case("test_atomic_ref_keeps_its_contract<fu::wasm_atomic_ref, std::uint32_t, std::uint64_t>",
                   test_atomic_ref_keeps_its_contract<fu::wasm_atomic_ref, std::uint32_t, std::uint64_t>);
+#endif
+#if FORKUNION_OS_LINUX_ && FORKUNION_WITH_OS_THREADS
+    run_test_case("test_os_wait_on_word_expires_without_a_store", test_os_wait_on_word_expires_without_a_store);
 #endif
     run_test_case("test_waiter_waits_until_changed<fu::standard_yield_t>",
                   test_waiter_waits_until_changed<fu::standard_yield_t>);

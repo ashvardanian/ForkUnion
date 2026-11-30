@@ -52,9 +52,6 @@
  *  the bottom is the newest reference this unit may run with no runtime probe, reading
  *  <tt>FORKUNION_TARGET_\<CAPABILITY\></tt> alone - the compilation target's promise in a unit that
  *  dispatches nothing - for compile-time callers, not per CPU class.
- *
- *  The header needs the library's @c std::atomic_ref and @c std::bit_cast, so it is empty without
- *  them - a C++23 language mode over a library that still lacks them sees nothing here.
  */
 #pragma once
 #include <cstdint> // `std::uint8_t`, `std::uint16_t`, `std::uint32_t`, `std::uint64_t`, their signed twins
@@ -74,8 +71,6 @@
 
 namespace ashvardanian {
 namespace forkunion {
-
-#if defined(__cpp_lib_atomic_ref) && defined(__cpp_lib_bit_cast)
 
 /** A word the instructions move: trivially copyable, one of the four widths, and described by a
  *  @c std::numeric_limits specialization, built-ins and wrappers alike. */
@@ -5749,8 +5744,6 @@ using preferred_atomic_ref = wasm_atomic_ref<value_type_>;
 template <typename value_type_>
 using preferred_atomic_ref = standard_atomic_ref<value_type_>;
 #endif
-
-#endif // __cpp_lib_atomic_ref && __cpp_lib_bit_cast
 
 } // namespace forkunion
 } // namespace ashvardanian

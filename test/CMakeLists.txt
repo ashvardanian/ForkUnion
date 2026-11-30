@@ -1,10 +1,5 @@
 add_executable(forkunion_test main.cpp)
-set_target_properties(
-    forkunion_test
-    PROPERTIES CXX_STANDARD 23
-               CXX_STANDARD_REQUIRED ON
-               CXX_EXTENSIONS OFF
-)
+set_target_properties(forkunion_test PROPERTIES CXX_EXTENSIONS OFF)
 add_test(NAME forkunion_test COMMAND forkunion_test)
 
 # `check_atomic_ref` admits each reference through `runtime_capabilities()`, so the tests take every buildable rung.

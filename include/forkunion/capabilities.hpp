@@ -243,18 +243,8 @@ inline bool x86_arm_monitor(std::atomic<value_type_> const &watched, value_type_
 template <typename value_type_>
 inline bool x86_arm_monitor(value_type_ const *watched, value_type_ const observed) noexcept {
     x86_arm_address(watched);
-    // Acquire-load the bare word through `std::atomic_ref` where the library has it, else
-    // through the compiler's own load: some C++20 libraries still lack it, and this waiter
-    // needs GCC or Clang anyway.
-#if defined(__cpp_lib_atomic_ref)
     value_type_ const current =
         std::atomic_ref<value_type_>(*const_cast<value_type_ *>(watched)).load(std::memory_order_acquire);
-#elif defined(__GNUC__) || defined(__clang__)
-    value_type_ const current = __atomic_load_n(watched, __ATOMIC_ACQUIRE);
-#else
-    value_type_ const current = *static_cast<value_type_ const volatile *>(watched);
-    std::atomic_thread_fence(std::memory_order_acquire); // ? The monitor re-check tolerates a stale read
-#endif
     return current == observed;
 }
 

@@ -251,10 +251,10 @@ jobs:
         run: ctest --preset msvc2026_x64
 
       # The only Windows build with `NDEBUG` unset, so the library's asserts run under MSVC.
+      - name: Build C++ in Debug
+        run: cmake --build --preset msvc2026_x64 --config Debug
       - name: Test C++ in Debug
-        run: |
-          cmake --build --preset msvc2026_x64 --config Debug
-          ctest --preset msvc2026_x64 -C Debug
+        run: ctest --preset msvc2026_x64 -C Debug
 
       # Guard the Windows port's headline capability: with topology/NUMA forced ON, a regression that
       # silently drops Windows out of FORKUNION_WITH_TOPOLOGY fails to compile here instead of quietly

@@ -452,9 +452,8 @@
 
 /** Whether MSVC's cache-hint intrinsics are available: @c _mm_cldemote and @c _m_prefetchw on
  *  x64, @c __prefetch2 on AArch64 - all encoded unconditionally, no @c /arch flag needed.
- *  1922 == VS 2019 16.2, the release that introduced @c _mm_cldemote. clang-cl takes the
- *  inline-asm path above. */
-#if defined(_MSC_VER) && !defined(__clang__) && _MSC_VER >= 1922
+ *  clang-cl takes the inline-asm path above. */
+#if defined(_MSC_VER) && !defined(__clang__)
 #define FORKUNION_HAS_HINT_INTRINSICS_ 1
 #else
 #define FORKUNION_HAS_HINT_INTRINSICS_ 0
@@ -1921,6 +1920,20 @@ inline constexpr wait_capped_t wait_capped_k {};
 /** The canonical @c wait_uncapped_t value to pass as a wait tag. */
 inline constexpr wait_uncapped_t wait_uncapped_k {};
 
+#if FORKUNION_WITH_OS_THREADS && FORKUNION_OS_LINUX_
+#if defined(SYS_futex)
+
+/** The futex syscall; its timeout is two @c long fields even where @c time_t grew. */
+inline constexpr long futex_syscall_k = SYS_futex;
+using futex_time_t = long;
+#else
+
+/** Time64-only ABIs, like riscv32, keep only this one, whose timeout is two 64-bit fields. */
+inline constexpr long futex_syscall_k = SYS_futex_time64;
+using futex_time_t = long long;
+#endif
+#endif
+
 /** Whether this platform can block a thread on a word; @c sleep falls back to @c nap otherwise. */
 inline constexpr bool os_waits_on_words_k =
     FORKUNION_WITH_OS_THREADS && (FORKUNION_OS_LINUX_ || FORKUNION_HAS_APPLE_OS_SYNC_ || FORKUNION_OS_WINDOWS_ ||
@@ -1941,12 +1954,11 @@ inline void os_wait_on_word([[maybe_unused]] word_type_ const *word, [[maybe_unu
 #if !FORKUNION_WITH_OS_THREADS
 #elif FORKUNION_OS_LINUX_
     constexpr int futex_wait_private_k = 128; // ? `FUTEX_WAIT_PRIVATE`, syscall ABI that needs no header
-    // ? Two `long`s, not `timespec`: that is `SYS_futex`'s ABI even where `time_t` grew to 64 bits.
     struct {
-        long seconds, nanoseconds;
-    } const period {static_cast<long>(wake_up_periodicity_micros / 1'000'000),
-                    static_cast<long>(wake_up_periodicity_micros % 1'000'000 * 1000)};
-    ::syscall(SYS_futex, word, futex_wait_private_k, std::bit_cast<std::uint32_t>(observed),
+        futex_time_t seconds, nanoseconds;
+    } const period {static_cast<futex_time_t>(wake_up_periodicity_micros / 1'000'000),
+                    static_cast<futex_time_t>(wake_up_periodicity_micros % 1'000'000 * 1000)};
+    ::syscall(futex_syscall_k, word, futex_wait_private_k, std::bit_cast<std::uint32_t>(observed),
               wake_up_periodicity_micros ? &period : nullptr, nullptr, 0);
 #elif FORKUNION_OS_WINDOWS_
     ::WaitOnAddress(const_cast<word_type_ *>(word), &observed, sizeof(word_type_),
@@ -1989,7 +2001,7 @@ inline void os_wake_all_on_word([[maybe_unused]] word_type_ const *word) noexcep
 #if !FORKUNION_WITH_OS_THREADS
 #elif FORKUNION_OS_LINUX_
     constexpr int futex_wake_private_k = 129; // ? `FUTEX_WAKE_PRIVATE`, syscall ABI that needs no header
-    ::syscall(SYS_futex, word, futex_wake_private_k, (std::numeric_limits<int>::max)(), nullptr, nullptr, 0);
+    ::syscall(futex_syscall_k, word, futex_wake_private_k, (std::numeric_limits<int>::max)(), nullptr, nullptr, 0);
 #elif FORKUNION_OS_WINDOWS_
     ::WakeByAddressAll(const_cast<word_type_ *>(word));
 #elif FORKUNION_OS_FREEBSD_
