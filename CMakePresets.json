@@ -1,11 +1,11 @@
 {
   "version": 6,
-  "cmakeMinimumRequired": { "major": 3, "minor": 28, "patch": 0 },
+  "cmakeMinimumRequired": { "major": 4, "minor": 3, "patch": 0 },
   "configurePresets": [
     {
       "name": "base",
       "hidden": true,
-      "description": "Ninja, a flat build_<preset> directory, and a compilation database. Select the compiler through a preset, CC/CXX, or CMakeUserPresets.json.",
+      "description": "Ninja, a flat build_<preset> directory, and a compilation database. Select the compiler through CC/CXX or CMakeUserPresets.json.",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build_${presetName}",
       "cacheVariables": {
@@ -17,11 +17,6 @@
         "FORKUNION_BUILD_BENCH": "ON",
         "FORKUNION_WERROR": "ON"
       }
-    },
-    {
-      "name": "clang",
-      "hidden": true,
-      "cacheVariables": { "CMAKE_C_COMPILER": "clang", "CMAKE_CXX_COMPILER": "clang++" }
     },
     {
       "name": "darwin",
@@ -45,19 +40,19 @@
     },
     {
       "name": "debug",
-      "inherits": ["base", "clang"],
+      "inherits": "base",
       "displayName": "Debug",
       "cacheVariables": { "CMAKE_BUILD_TYPE": "Debug" }
     },
     {
       "name": "release",
-      "inherits": ["base", "clang"],
+      "inherits": "base",
       "displayName": "Release"
     },
     {
       "name": "check",
-      "inherits": ["base", "clang"],
-      "displayName": "Clang with warnings as errors",
+      "inherits": "base",
+      "displayName": "Warnings as errors",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "RelWithDebInfo",
         "CMAKE_C_FLAGS_RELWITHDEBINFO": "-O0 -g0 -DNDEBUG",
@@ -66,7 +61,7 @@
     },
     {
       "name": "asan",
-      "inherits": ["base", "clang"],
+      "inherits": "base",
       "displayName": "AddressSanitizer + UndefinedBehaviorSanitizer",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "RelWithDebInfo",
@@ -76,7 +71,7 @@
     },
     {
       "name": "tsan",
-      "inherits": ["base", "clang"],
+      "inherits": "base",
       "displayName": "ThreadSanitizer",
       "cacheVariables": {
         "CMAKE_BUILD_TYPE": "RelWithDebInfo",
@@ -101,14 +96,12 @@
     {
       "name": "linux_qemu",
       "inherits": "cross",
-      "displayName": "Linux on the CPU that FORKUNION_TRIPLE names, through Ubuntu's GCC 15 cross compiler and qemu-user",
-      "description": "FORKUNION_QEMU names the qemu-user binary's suffix, and `-L` hands it the target's packaged libraries.",
+      "displayName": "Linux under QEMU",
+      "description": "Choose the cross compiler with CC and CXX, the qemu-user suffix with FORKUNION_QEMU, and the target's library root with QEMU_LD_PREFIX.",
       "cacheVariables": {
         "CMAKE_SYSTEM_NAME": "Linux",
         "CMAKE_SYSTEM_PROCESSOR": "$env{FORKUNION_QEMU}",
-        "CMAKE_C_COMPILER": "$env{FORKUNION_TRIPLE}-gcc-15",
-        "CMAKE_CXX_COMPILER": "$env{FORKUNION_TRIPLE}-g++-15",
-        "CMAKE_CROSSCOMPILING_EMULATOR": "qemu-$env{FORKUNION_QEMU};-L;/usr/$env{FORKUNION_TRIPLE}"
+        "CMAKE_CROSSCOMPILING_EMULATOR": "qemu-$env{FORKUNION_QEMU}"
       }
     },
     {
@@ -159,7 +152,7 @@
     {
       "name": "machine",
       "hidden": true,
-      "inherits": ["base", "clang"],
+      "inherits": "base",
       "description": "Libraries for one machine: its CPU floor, every kernel-library capability spelled as 1 or 0, and its one GPU code.",
       "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Linux" },
       "cacheVariables": {

@@ -908,8 +908,9 @@ The targets left on are what the build __compiled__, and `preferred_yield_t`, `p
 How the suites are laid out, the settings they read, and how to write a case are described under [Test Suites](CONTRIBUTING.md#test-suites) in CONTRIBUTING.md; this section lists the commands for each toolchain.
 
 Toolchain floors, never caps.
-The header and the pre-compiled libraries need a C++23 compiler: GCC 15, Clang 21 with libstdc++ 15 or libc++ 21, Xcode 26 or VS 2026.
-The C ABI needs __C99__, and the build tooling __CMake 3.28__, __Rust 1.100__, __Zig 0.16__, and __Mojo 1.2__.
+The header and the pre-compiled libraries need a C++23 compiler: GCC 15, Clang 22 with libstdc++ 15 or libc++ 22, Xcode 26 or VS 2026.
+Building from source needs CMake 4.3, or 4.4 with CUDA, which `pip install cmake` provides where the system package is older.
+The C ABI needs __C99__, and the build tooling __Rust 1.100__, __Zig 0.16__, and __Mojo 1.2__.
 
 To run the C++ tests, use the CMake presets CI uses; `cmake --list-presets` shows the ones this machine can build:
 
@@ -944,7 +945,7 @@ cmake --preset android_arm64 -D ANDROID_ABI=arm64-v8a -D ANDROID_PLATFORM=28    
 cmake --build --preset android_arm64
 ```
 
-Android builds need __NDK r28__ or newer, the first with libc++ 19 and its `std::atomic_ref`, and CI builds with the `dockcross/android-arm64` and `dockcross/android-arm` images.
+Android builds need __NDK r28__ or newer, the first with libc++ 19 and its `std::atomic_ref`, and CI builds in the FatWheels `android` image with NDK r29.
 
 Machine-specific settings, like a compiler path, belong in an untracked `CMakeUserPresets.json`.
 
@@ -970,8 +971,8 @@ echo 1024 | sudo tee /sys/devices/system/node/node0/hugepages/hugepages-2048kB/n
 To build with an alternative compiler, like LLVM Clang, use the following command:
 
 ```bash
-sudo apt-get install libomp-21-dev clang-21 # OpenMP version must match Clang
-cmake -B build_debug -D CMAKE_BUILD_TYPE=Debug -D CMAKE_CXX_COMPILER=clang++-21 -D FORKUNION_BUILD_TEST=ON
+sudo apt-get install libomp-22-dev clang-22 # OpenMP version must match Clang
+cmake -B build_debug -D CMAKE_BUILD_TYPE=Debug -D CMAKE_CXX_COMPILER=clang++-22 -D FORKUNION_BUILD_TEST=ON
 cmake --build build_debug --config Debug
 build_debug/forkunion_test
 ```
@@ -979,8 +980,8 @@ build_debug/forkunion_test
 Or on macOS with Homebrew's LLVM Clang:
 
 ```bash
-brew install llvm@21
-cmake -B build_debug -D CMAKE_BUILD_TYPE=Debug -D CMAKE_CXX_COMPILER=$(brew --prefix llvm@21)/bin/clang++ -D FORKUNION_BUILD_TEST=ON
+brew install llvm@22
+cmake -B build_debug -D CMAKE_BUILD_TYPE=Debug -D CMAKE_CXX_COMPILER=$(brew --prefix llvm@22)/bin/clang++ -D FORKUNION_BUILD_TEST=ON
 cmake --build build_debug --config Debug
 build_debug/forkunion_test
 ```

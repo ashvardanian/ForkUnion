@@ -1,4 +1,4 @@
-cmake_minimum_required(VERSION 3.28)
+cmake_minimum_required(VERSION 4.3)
 
 # Embedded debug information avoids depending on a running MSVC PDB server during probes.
 if (NOT DEFINED CMAKE_MSVC_DEBUG_INFORMATION_FORMAT)

@@ -25,7 +25,7 @@ After a crash, `p test_run` in a core dump names the case in progress and the la
 ### Running
 
 ```bash
-cmake --preset debug                    # Clang, with the tests and benchmarks
+cmake --preset debug                    # with the tests and benchmarks
 cmake --build --preset debug
 ctest --preset debug                    # or `ctest --test-dir build_debug --output-on-failure`
 cargo test                              # Rust, as CI runs it; add `--features place-memory-on-domain` or
@@ -219,3 +219,9 @@ It stamps every version site and commits `Release: vX.Y.Z`.
 `.github/scripts/check-release.sh` then checks that commit, even in a clone where `core.hooksPath` is unset, before the script tags it and pushes both.
 Then it publishes the GitHub release, marking `X.Y.Z-rc.N` candidates as prereleases.
 Publishing starts every `release-<binding>.yml` at once, and each runs `check-release.sh` before it builds anything, so each registry trusts only its own binding's file.
+
+## Continuous Integration
+
+CI rows run inside the FatWheels images, pinned by digest, which carry every toolchain: see FatWheels' Scope for the vocabulary.
+A row chooses its compiler once, through the image default or `CC` and `CXX`, and never installs a compiler, edits `PATH` or `LD_LIBRARY_PATH` for one, or repeats it as `-D CMAKE_*_COMPILER`.
+This project's own dependencies, such as the benchmarks' Taskflow and the bindings' Rust and Mojo packages, install in its CI or vendor in its build, never in an image.

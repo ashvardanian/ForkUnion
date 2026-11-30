@@ -5,6 +5,8 @@ if (FORKUNION_BUILD_SANITIZERS STREQUAL "address" AND MSVC)
     add_compile_options(/fsanitize=address)
 elseif (FORKUNION_BUILD_SANITIZERS STREQUAL "address")
     add_compile_options(-fsanitize=address,undefined -fno-sanitize-recover=all -UNDEBUG -fno-omit-frame-pointer)
+    # GCC 15 under ASan misreads the `std::function` in libstdc++'s `std::regex` states as uninitialized.
+    add_compile_options($<$<CXX_COMPILER_ID:GNU>:-Wno-maybe-uninitialized>)
     add_link_options(-fsanitize=address,undefined)
 elseif (FORKUNION_BUILD_SANITIZERS STREQUAL "thread" AND NOT MSVC)
     add_compile_options(-fsanitize=thread -UNDEBUG -fno-omit-frame-pointer)

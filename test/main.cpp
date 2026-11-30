@@ -23,7 +23,6 @@
 
 #include <algorithm>       // `std::sort`, `std::max`
 #include <atomic>          // `std::atomic`
-#include <bit>             // `__cpp_lib_bit_cast`
 #include <charconv>        // `std::from_chars`
 #include <chrono>          // `std::chrono::steady_clock`
 #include <compare>         // `operator<=>`
@@ -2033,8 +2032,6 @@ static case_result_t test_caller_affinity_is_preserved() noexcept {
 }
 #endif // FORKUNION_WITH_COLOCATE_POOLS_ON_DOMAIN && FORKUNION_OS_LINUX_ && FORKUNION_WITH_PLACE_THREADS_BY_AFFINITY
 
-#if defined(__cpp_lib_atomic_ref) && defined(__cpp_lib_bit_cast)
-
 /** @p pattern cut to the word's width; casting the literal itself warns under MSVC. */
 template <typename word_type_>
 static constexpr word_type_ make_pattern(int pattern) noexcept {
@@ -2479,7 +2476,7 @@ static case_result_t test_fair_mutex_serves_in_order() noexcept {
         return case_result_t::skipped("needs waiter_type_::capability_k and atomic_ref_::capabilities_k");
     using reporting_t = reporting_waiter<waiter_type_>;
     std::atomic<std::size_t> &drawn = reporting_t::drawn;
-    std::size_t const threads = fu::max_of(machine_topology().logical_cores_count(), std::size_t {2});
+    std::size_t const threads = fu::max_of(fu::allowed_cores_count(), std::size_t {2});
     fu::flat_pool_t pool;
     if (!expect_true(fu::succeeded(pool.spawn(threads)))) return {};
 
@@ -2549,23 +2546,12 @@ static case_result_t test_fair_mutex_serves_in_order() noexcept {
 #endif
 }
 
-#else
-
-/** The references need the library's @c std::atomic_ref and @c std::bit_cast; say so rather than
- *  vanish. */
-static case_result_t test_atomic_ref_keeps_its_contract() noexcept {
-    return case_result_t::skipped("built without __cpp_lib_atomic_ref");
-}
-
-#endif // __cpp_lib_atomic_ref && __cpp_lib_bit_cast
-
 int main(int argc, char **argv) {
     start_test_run(argc, argv);
 
     run_test_case("test_indexed_split_tiles_the_range<>", test_indexed_split_tiles_the_range<>);
     run_test_case("test_coprime_permutation_visits_each_value_once<>",
                   test_coprime_permutation_visits_each_value_once<>);
-#if defined(__cpp_lib_atomic_ref) && defined(__cpp_lib_bit_cast)
     run_test_case("test_atomic_ref_keeps_its_contract<fu::standard_atomic_ref, std::uint8_t, std::uint16_t, " //
                   "std::uint32_t, std::uint64_t>",
                   test_atomic_ref_keeps_its_contract<fu::standard_atomic_ref, std::uint8_t, std::uint16_t,
@@ -2746,9 +2732,6 @@ int main(int argc, char **argv) {
 #if FORKUNION_TARGET_WASM_WAIT
     run_test_case("test_fair_mutex_serves_in_order<fu::standard_yield_t, fu::wasm_atomic_ref>",
                   test_fair_mutex_serves_in_order<fu::standard_yield_t, fu::wasm_atomic_ref>);
-#endif
-#else
-    run_test_case("test_atomic_ref_keeps_its_contract", test_atomic_ref_keeps_its_contract);
 #endif
     run_test_case("test_topology_counts_and_core_partition", test_topology_counts_and_core_partition);
     run_test_case("test_allocator_frees_through_a_rebound_instance<fu::portable_aligned_allocator_t>",
