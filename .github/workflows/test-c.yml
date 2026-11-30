@@ -55,16 +55,13 @@ jobs:
           cmake -B b2 -D forkunion_DIR="$PWD/../_prefix/lib/cmake/forkunion"
           cmake --build b2
 
-  # The same build as `test_ubuntu_gcc` at `-O0` with `NDEBUG` unset, so the library's asserts run on
-  # the Linux NUMA paths, which no other Debug job reaches.
+  # The release build at `-O0` with `NDEBUG` unset, so the library's asserts run on the Linux NUMA paths, which no
+  # other Debug job reaches.
   test_ubuntu_debug:
     name: Test Debug Build on Ubuntu
     runs-on: ubuntu-26.04
     timeout-minutes: 45
     container: ghcr.io/ashvardanian/fatwheels:cpu@sha256:245a516be5150bd61545eacb259c0478b3a55dcd10235c0ecc230e1eba162635
-    env:
-      CC: gcc-15
-      CXX: g++-15
 
     steps:
       - name: Checkout Repository
@@ -153,9 +150,6 @@ jobs:
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 30
     container: ghcr.io/ashvardanian/fatwheels:cpu@sha256:245a516be5150bd61545eacb259c0478b3a55dcd10235c0ecc230e1eba162635
-    env:
-      CC: gcc-15
-      CXX: g++-15
 
     steps:
       - name: Checkout Repository
@@ -298,8 +292,9 @@ jobs:
       - name: Test C++
         run: ctest --preset msvc2026_arm64
 
-  # Each row is the image's GCC 15 cross compiler for one CPU, and `ctest` runs the binaries through qemu-user against
-  # that CPU's libraries. s390x is the big-endian guard, and riscv32 has its own job below.
+  # Each row is the image's Clang targeting one CPU over that CPU's libraries, or GCC 15's cross compiler where Clang
+  # cannot link, and `ctest` runs the binaries through qemu-user against them. s390x is the big-endian guard, and
+  # riscv32, which no distribution packages, the one time64-only ABI, over the toolchain release's `/opt/riscv32`.
   test_qemu:
     name: Test on Linux ${{ matrix.name }} under QEMU
     runs-on: ubuntu-26.04
@@ -309,19 +304,29 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: i686, triple: i686-linux-gnu, qemu: i386 }
+          # GCC 15: Clang lowers i686's 8-byte atomics to libatomic calls, which nothing links.
+          - { name: i686, triple: i686-linux-gnu, qemu: i386, gcc: true }
           - { name: armv7, triple: arm-linux-gnueabihf, qemu: arm }
           - { name: s390x, triple: s390x-linux-gnu, qemu: s390x }
           # qemu-user advertises Zicbom but faults on user-mode `cbo.clean`.
           - { name: riscv64, triple: riscv64-linux-gnu, qemu: riscv64, cpu: "max,zicbom=false" }
+          - name: riscv32
+            triple: riscv32-unknown-linux-gnu
+            qemu: riscv32
+            libraries: /opt/riscv32/sysroot
+            flags: --sysroot=/opt/riscv32/sysroot --gcc-toolchain=/opt/riscv32
           - { name: ppc64le, triple: powerpc64le-linux-gnu, qemu: ppc64le }
-          - { name: ppc, triple: powerpc-linux-gnu, qemu: ppc }
+          # GCC 15: Clang over GCC 15's ppc32 libstdc++ wants an `__ieee128` `to_chars` that it doesn't export.
+          - { name: ppc, triple: powerpc-linux-gnu, qemu: ppc, gcc: true }
           - { name: loong64, triple: loongarch64-linux-gnu, qemu: loongarch64 }
     env:
-      CC: ${{ matrix.triple }}-gcc-15
-      CXX: ${{ matrix.triple }}-g++-15
+      CC: ${{ matrix.gcc && format('{0}-gcc-15', matrix.triple) || 'clang' }}
+      CXX: ${{ matrix.gcc && format('{0}-g++-15', matrix.triple) || 'clang++' }}
+      CFLAGS: ${{ !matrix.gcc && format('--target={0} {1}', matrix.triple, matrix.flags) || '' }}
+      CXXFLAGS: ${{ !matrix.gcc && format('--target={0} {1}', matrix.triple, matrix.flags) || '' }}
+      LDFLAGS: ${{ !matrix.gcc && '-fuse-ld=lld' || '' }}
       FORKUNION_QEMU: ${{ matrix.qemu }}
-      QEMU_LD_PREFIX: /usr/${{ matrix.triple }}
+      QEMU_LD_PREFIX: ${{ matrix.libraries || format('/usr/{0}', matrix.triple) }}
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v7
@@ -332,29 +337,6 @@ jobs:
         # job is where the weak memory model is actually exercised.
         run: |
           if [ -n "${{ matrix.cpu }}" ]; then export QEMU_CPU="${{ matrix.cpu }}"; fi
-          cmake --preset linux_qemu
-          cmake --build --preset linux_qemu
-          ctest --preset linux_qemu
-
-  # The image carries no GCC for riscv32, so Clang targets it against the glibc sysroot, GCC runtime and libstdc++ in
-  # `/opt/riscv32`, and lld links it. riscv32 is the one time64-only ABI here.
-  test_qemu_riscv32:
-    name: Test on Linux riscv32 with Clang under QEMU
-    runs-on: ubuntu-26.04
-    timeout-minutes: 60
-    container: ghcr.io/ashvardanian/fatwheels:cpu@sha256:245a516be5150bd61545eacb259c0478b3a55dcd10235c0ecc230e1eba162635
-    env:
-      FORKUNION_QEMU: riscv32
-      QEMU_LD_PREFIX: /opt/riscv32/sysroot
-      CFLAGS: --target=riscv32-unknown-linux-gnu --sysroot=/opt/riscv32/sysroot --gcc-toolchain=/opt/riscv32
-      CXXFLAGS: --target=riscv32-unknown-linux-gnu --sysroot=/opt/riscv32/sysroot --gcc-toolchain=/opt/riscv32
-      LDFLAGS: -fuse-ld=lld
-    steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v7
-
-      - name: Configure, build, and test
-        run: |
           cmake --preset linux_qemu
           cmake --build --preset linux_qemu
           ctest --preset linux_qemu
@@ -528,15 +510,12 @@ jobs:
   # believe in memory domains the host lacks - including cpuless HBM/CXL-style nodes - so the
   # topology harvest, domain allocators, and distributed pools run against shapes no runner offers.
   # GitHub's x64 Linux runners expose /dev/kvm, so the guest boots hardware-accelerated.
-  # The guest only runs what the cpu image built, with the system GCC 15, whose libstdc++ the guest's Ubuntu ships.
+  # The guest only runs what the cpu image built, against GCC 15's libstdc++, which the guest's Ubuntu ships too.
   build_numa_guest_tests:
     name: Build the NUMA Guest's Tests
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     container: ghcr.io/ashvardanian/fatwheels:cpu@sha256:245a516be5150bd61545eacb259c0478b3a55dcd10235c0ecc230e1eba162635
-    env:
-      CC: gcc-15
-      CXX: g++-15
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v7
@@ -661,9 +640,6 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 20
     container: ghcr.io/ashvardanian/fatwheels:cpu@sha256:245a516be5150bd61545eacb259c0478b3a55dcd10235c0ecc230e1eba162635
-    env:
-      CC: gcc-15
-      CXX: g++-15
     strategy:
       fail-fast: false
       matrix:
