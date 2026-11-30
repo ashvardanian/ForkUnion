@@ -238,7 +238,7 @@ citations_unresolved() {
 # the memory models, then knob overrides for a scenario or the entry for a client. Every knob the
 # files declare must be set on some line, and every knob a line sets must be declared.
 verify_all() {
-    local files=("$@") file expected memories rest memory declared used unmatched entries field entry
+    local files=("$@") file expected memories rest memory sources declared used unmatched entries field entry
     # Both roots share one include path, so a repo file named like a harness file would shadow it
     if [ "$PWD" != "$harness" ]; then
         for file in weak_memory.pml monitor_wait.pml genmc.hpp; do
@@ -247,8 +247,14 @@ verify_all() {
     fi
     genmc_ready
     [ ${#files[@]} -gt 0 ] || files=(*.pml */*.pml *.cpp */*.cpp)
-    declared=$(sed -n 's/^#ifndef \([a-z0-9_]*\)$/\1/p' "${files[@]}" */protocol.pml *.pml 2>/dev/null | grep -vx memory | sort -u)
-    # Knobs of the harness itself, which a sourcing repo may set without declaring and need not set
+    sources=()
+    for file in "${files[@]}" */protocol.pml *.pml; do
+        # Only ForkUnion exercises every harness knob; a repo carrying a copy leaves these files out
+        case $file in weak_memory.pml | monitor_wait.pml) [ -e ../include/forkunion.hpp ] || continue ;; esac
+        sources+=("$file")
+    done
+    declared=$(sed -n 's/^#ifndef \([a-z0-9_]*\)$/\1/p' "${sources[@]}" 2>/dev/null | grep -vx memory | sort -u)
+    # Knobs of the harness itself, which another repo may set without declaring and need not set
     offered=$(sed -n 's/^#ifndef \([a-z0-9_]*\)$/\1/p' "$harness/monitor_wait.pml" "$harness/weak_memory.pml" | grep -vx memory | sort -u)
     used=$(sed -n 's/^ \*  @verify [a-z]* [a-z0-9,]* \([^:]*\).*/\1/p' "${files[@]}" 2>/dev/null | tr ' ' '\n' | sed -n 's/=.*//p' | sort -u)
     [ $# -gt 0 ] && declared=$(comm -12 <(echo "$declared") <(echo "$used"))
