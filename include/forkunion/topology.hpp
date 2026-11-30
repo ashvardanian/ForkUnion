@@ -96,7 +96,7 @@ inline std::size_t possible_cores() noexcept {
     long const configured = ::sysconf(_SC_NPROCESSORS_CONF);
     if (configured > 0) return static_cast<std::size_t>(configured);
 #endif
-    return static_cast<std::size_t>(std::thread::hardware_concurrency());
+    return std::thread::hardware_concurrency();
 }
 
 #pragma endregion Thread Identity
@@ -2005,8 +2005,9 @@ struct machine_topology {
         // Cache each harvested core's scheduler capacity once, keyed by core ID. The split below
         // sorts and compares capacities repeatedly, so reading sysfs per comparison would be
         // O(cores^2) file opens on a large node - a single pass here amortizes that to O(cores).
+        // Widened first: 32-bit GCC rejects a cast from `std::size_t` to its twin `std::uint32_t`.
         for (core_id_t const core_id : std::span(core_ids))
-            core_orders[core_id].capacity = static_cast<std::uint32_t>(capacity_of_core(core_id));
+            core_orders[core_id].capacity = static_cast<std::uint32_t>(std::uint64_t {capacity_of_core(core_id)});
 
         // A kernel rating every core alike rates nothing - Intel hybrid with SMT on, or an Arm
         // kernel publishing no capacities - yet still names each class exactly, through its PMU.

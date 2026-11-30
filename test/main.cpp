@@ -1839,7 +1839,7 @@ static case_result_t test_allocator_frees_through_a_rebound_instance() noexcept 
     char *const block = placing.allocate(bytes);
     if (!block) return case_result_t::skipped("the allocator places nothing on this machine");
     std::memset(block, 0xA5, bytes);
-    freeing.deallocate(reinterpret_cast<std::uint64_t *>(block), bytes / sizeof(std::uint64_t));
+    freeing.deallocate(static_cast<std::uint64_t *>(static_cast<void *>(block)), bytes / sizeof(std::uint64_t));
     return {};
 }
 
@@ -1851,28 +1851,28 @@ static case_result_t test_replicated_array_gives_every_domain_a_copy() noexcept 
         return case_result_t::skipped("fu::machine_topology_t::harvest is refused on this machine");
 
     std::size_t const n = 4096;
-    fu::replicated_array<std::uint32_t> replicas;
+    fu::replicated_array<std::size_t> replicas;
     if (!expect_true(fu::succeeded(replicas.resize_uninitialized(topology, n)))) return {};
     expect_equal(replicas.size(), n);
     expect_equal(replicas.memory_domains_count(), topology.memory_domains_count());
 
     // Fill every replica with a domain-dependent pattern, so replicas that aliased would be caught.
     for (std::size_t domain = 0; domain < replicas.memory_domains_count(); ++domain) {
-        std::span<std::uint32_t> const replica =
+        std::span<std::size_t> const replica =
             replicas.on_memory_domain(static_cast<fu::memory_domain_index_t>(domain));
         if (!expect_equal(replica.size(), n)) return {};
-        for (std::size_t i = 0; i < n; ++i) replica[i] = static_cast<std::uint32_t>(domain * n + i);
+        for (std::size_t i = 0; i < n; ++i) replica[i] = domain * n + i;
     }
     for (std::size_t domain = 0; domain < replicas.memory_domains_count(); ++domain)
         for (std::size_t i = 0; i < n; ++i)
             expect_equal(replicas.at(static_cast<fu::memory_domain_index_t>(domain), i), domain * n + i);
 
     // A single-element replica is the smallest shape the stride math must survive.
-    fu::replicated_array<std::uint32_t> tiny;
+    fu::replicated_array<std::size_t> tiny;
     if (!expect_true(fu::succeeded(tiny.resize_uninitialized(topology, 1)))) return {};
     expect_equal(tiny.size(), 1u);
     for (std::size_t domain = 0; domain < tiny.memory_domains_count(); ++domain)
-        tiny.at(static_cast<fu::memory_domain_index_t>(domain), 0) = static_cast<std::uint32_t>(domain);
+        tiny.at(static_cast<fu::memory_domain_index_t>(domain), 0) = domain;
     for (std::size_t domain = 0; domain < tiny.memory_domains_count(); ++domain)
         expect_equal(tiny.at(static_cast<fu::memory_domain_index_t>(domain), 0), domain);
     return {};
@@ -1886,7 +1886,7 @@ static case_result_t test_sharded_array_round_trips_its_segments() noexcept {
         return case_result_t::skipped("fu::machine_topology_t::harvest is refused on this machine");
 
     std::size_t const n = 4096;
-    fu::sharded_array<std::uint32_t> shards;
+    fu::sharded_array<std::size_t> shards;
     if (!expect_true(fu::succeeded(shards.resize_uninitialized(topology, n)))) return {};
 
     // Each element lives exactly once: the shard lengths sum to the logical length.
@@ -1900,22 +1900,22 @@ static case_result_t test_sharded_array_round_trips_its_segments() noexcept {
     for (std::size_t domain = 0; domain < shards.memory_domains_count(); ++domain) {
         auto const memory_domain = static_cast<fu::memory_domain_index_t>(domain);
         for (std::size_t local = 0; local < shards.length_on_memory_domain(memory_domain); ++local)
-            shards.at(memory_domain, local) = static_cast<std::uint32_t>(shards.logical_index_of(memory_domain, local));
+            shards.at(memory_domain, local) = shards.logical_index_of(memory_domain, local);
     }
     for (std::size_t i = 0; i < n; ++i) {
-        fu::sharded_array<std::uint32_t>::location_t const home = shards.location_of(i);
+        fu::sharded_array<std::size_t>::location_t const home = shards.location_of(i);
         expect_equal(shards.at(home.memory_domain, home.local_index), i);
     }
 
     // A logical length shorter than the domain count leaves trailing shards empty, never negative.
-    fu::sharded_array<std::uint32_t> tiny;
+    fu::sharded_array<std::size_t> tiny;
     if (!expect_true(fu::succeeded(tiny.resize_uninitialized(topology, 1)))) return {};
     expect_equal(tiny.segment(), 1u);
     std::size_t tiny_footprint = 0;
     for (std::size_t domain = 0; domain < tiny.memory_domains_count(); ++domain)
         tiny_footprint += tiny.length_on_memory_domain(static_cast<fu::memory_domain_index_t>(domain));
     expect_equal(tiny_footprint, 1u);
-    fu::sharded_array<std::uint32_t>::location_t const home = tiny.location_of(0);
+    fu::sharded_array<std::size_t>::location_t const home = tiny.location_of(0);
     tiny.at(home.memory_domain, home.local_index) = 42u;
     expect_equal(tiny.at(home.memory_domain, home.local_index), 42u);
     return {};

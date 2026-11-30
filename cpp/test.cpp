@@ -8,11 +8,12 @@
  */
 #undef NDEBUG // ! A test's oracle must stay live in every build
 
-#include <cmath>   // `std::llround`, `std::isfinite`
-#include <cstddef> // `std::size_t`
-#include <cstdio>  // `std::printf`, `std::fprintf`
-#include <cstdlib> // `std::getenv`, `std::strtod`
-#include <cstring> // `std::strcmp`, `std::strncmp`
+#include <cinttypes> // `PRIuLEAST32` - `std::source_location::line` is a `std::uint_least32_t`
+#include <cmath>     // `std::llround`, `std::isfinite`
+#include <cstddef>   // `std::size_t`
+#include <cstdio>    // `std::printf`, `std::fprintf`
+#include <cstdlib>   // `std::getenv`, `std::strtod`
+#include <cstring>   // `std::strcmp`, `std::strncmp`
 
 #include <algorithm>       // `std::find`
 #include <atomic>          // `std::atomic` - the run's failed checks and the cases' counters
@@ -90,7 +91,7 @@ inline std::size_t scaled_iterations(std::size_t baseline) noexcept {
 /** Counts one failed check at @p where . */
 inline void record_failed_check(std::source_location where) noexcept {
     std::fflush(stdout); // so a log that merges both streams keeps the failure under its case
-    std::fprintf(stderr, "  check failed at %s:%u\n", where.file_name(), static_cast<unsigned>(where.line()));
+    std::fprintf(stderr, "  check failed at %s:%" PRIuLEAST32 "\n", where.file_name(), where.line());
     test_run.failed_checks.fetch_add(1, std::memory_order_relaxed);
 }
 

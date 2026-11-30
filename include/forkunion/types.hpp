@@ -1504,7 +1504,8 @@ struct symmetric_allocation_result {
 
     /** Base of slice on memory domain @p domain_index, at <tt>ptr + domain_index * stride_bytes</tt>. */
     pointer_type slice(size_type domain_index) const noexcept {
-        return reinterpret_cast<pointer_type>(reinterpret_cast<char *>(ptr) + domain_index * stride_bytes);
+        return static_cast<pointer_type>(
+            static_cast<void *>(reinterpret_cast<char *>(ptr) + domain_index * stride_bytes));
     }
 };
 
@@ -1767,9 +1768,12 @@ class dynamic_padded_array {
     /** Raw byte allocator that backs the buffer. */
     [[no_unique_address]] raw_allocator_t allocator_ {};
 
-    object_t *ptr(std::size_t i) noexcept { return reinterpret_cast<object_t *>(raw_ + i * bytes_per_object_); }
+    // Through `void *`: the stride keeps every object aligned, which `-Wcast-align` cannot see.
+    object_t *ptr(std::size_t i) noexcept {
+        return static_cast<object_t *>(static_cast<void *>(raw_ + i * bytes_per_object_));
+    }
     object_t const *ptr(std::size_t i) const noexcept {
-        return reinterpret_cast<object_t const *>(raw_ + i * bytes_per_object_);
+        return static_cast<object_t const *>(static_cast<void const *>(raw_ + i * bytes_per_object_));
     }
 
     void destroy_all() noexcept {

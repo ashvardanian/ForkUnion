@@ -2030,7 +2030,7 @@ struct alignas(default_alignment_k) chase_slot_t {
 inline void thread_chase_list_(chase_slot_t *slots, std::size_t const count) noexcept {
     for (std::size_t i = 0; i != count; ++i) slots[i].next_slot_index = static_cast<std::uint32_t>(i);
     for (std::size_t i = count - 1; i != 0; --i) { // ? Sattolo: swap below self, never with self
-        std::size_t const j = split_mix(i) % i;
+        std::uint64_t const j = split_mix(i) % i;
         std::uint32_t const swapped = slots[i].next_slot_index;
         slots[i].next_slot_index = slots[j].next_slot_index;
         slots[j].next_slot_index = swapped;
