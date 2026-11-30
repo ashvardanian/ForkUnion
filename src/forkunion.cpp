@@ -332,8 +332,8 @@ template <fu::pool_kind_t kind_, typename visitor_type_>
 auto visit_kind(visitor_type_ &&visitor, pool_variants_t &variants) {
     return select_pool<kind_>(variants.capabilities_, [&](auto tag) {
         using pool_t = typename decltype(tag)::type;
-        // Through `void *`: `storage_` is aligned for every pool, which `-Wcast-align` cannot see.
-        return visitor(*static_cast<pool_t *>(static_cast<void *>(variants.storage_)));
+        // `void *` hides the alignment from `-Wcast-align`; `std::launder` reaches the pool in it.
+        return visitor(*std::launder(static_cast<pool_t *>(static_cast<void *>(variants.storage_))));
     });
 }
 

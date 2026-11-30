@@ -1846,6 +1846,19 @@ static case_result_t test_allocator_frees_through_a_rebound_instance() noexcept 
     return {};
 }
 
+/** @c dynamic_padded_array hands out its first object through @c data, and null while empty. */
+static case_result_t test_padded_array_data_tracks_live_objects() noexcept {
+    using array_t = fu::dynamic_padded_array<std::size_t, fu::portable_aligned_allocator<std::size_t>>;
+    array_t array;
+    array_t const &read_only = array;
+    expect_true(array.data() == nullptr);
+    expect_true(read_only.data() == nullptr);
+    if (!expect_true(fu::succeeded(array.resize(1)))) return {};
+    expect_true(array.data() == &array[0]);
+    expect_true(read_only.data() == &read_only[0]);
+    return {};
+}
+
 /** @c replicated_array is one uninitialized per-domain buffer; the caller fills and reads its
  *  slices. */
 static case_result_t test_replicated_array_gives_every_domain_a_copy() noexcept {
@@ -2742,6 +2755,7 @@ int main(int argc, char **argv) {
                   test_allocator_frees_through_a_rebound_instance<fu::portable_aligned_allocator_t>);
     run_test_case("test_allocator_frees_through_a_rebound_instance<fu::domain_allocator_t>",
                   test_allocator_frees_through_a_rebound_instance<fu::domain_allocator_t>);
+    run_test_case("test_padded_array_data_tracks_live_objects", test_padded_array_data_tracks_live_objects);
     run_test_case("test_replicated_array_gives_every_domain_a_copy", test_replicated_array_gives_every_domain_a_copy);
     run_test_case("test_sharded_array_round_trips_its_segments", test_sharded_array_round_trips_its_segments);
     run_test_case("test_spawn_rejects_zero_threads", test_spawn_rejects_zero_threads);

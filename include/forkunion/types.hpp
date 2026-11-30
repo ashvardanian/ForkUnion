@@ -1747,13 +1747,13 @@ class dynamic_padded_array {
 
     using allocator_t = allocator_type_;
     using allocator_traits_t = std::allocator_traits<allocator_t>;
-    using raw_allocator_t = typename allocator_traits_t::template rebind_alloc<char>;
+    using raw_allocator_t = typename allocator_traits_t::template rebind_alloc<unsigned char>;
 
     /** Aligned base the objects live at. */
-    char *raw_ {nullptr};
+    unsigned char *raw_ {nullptr};
 
     /** What the allocator actually handed us, and what we must give back. */
-    char *raw_owned_ {nullptr};
+    unsigned char *raw_owned_ {nullptr};
 
     /** Number of objects currently held. */
     std::size_t objects_count_ {0};
@@ -1767,12 +1767,11 @@ class dynamic_padded_array {
     /** Raw byte allocator that backs the buffer. */
     [[no_unique_address]] raw_allocator_t allocator_ {};
 
-    // Through `void *`: the stride keeps every object aligned, which `-Wcast-align` cannot see.
-    object_t *ptr(std::size_t i) noexcept {
-        return static_cast<object_t *>(static_cast<void *>(raw_ + i * bytes_per_object_));
-    }
+    // Placement new needs a slot's address before any object lives there for `ptr` to launder.
+    void *address(std::size_t i) const noexcept { return raw_ + i * bytes_per_object_; }
+    object_t *ptr(std::size_t i) noexcept { return std::launder(static_cast<object_t *>(address(i))); }
     object_t const *ptr(std::size_t i) const noexcept {
-        return static_cast<object_t const *>(static_cast<void const *>(raw_ + i * bytes_per_object_));
+        return std::launder(static_cast<object_t const *>(address(i)));
     }
 
     void destroy_all() noexcept {
@@ -1844,7 +1843,7 @@ class dynamic_padded_array {
 
         // NUMA-aware allocators can hand back more than we asked for, and tell us how much. Plain
         // `std::allocator` cannot, so take exactly `total` and remember that as the size to free.
-        char *raw = nullptr;
+        unsigned char *raw = nullptr;
         std::size_t bytes = 0;
         if constexpr (a_page_reporting_allocator<raw_allocator_t>) {
             auto new_result = allocator_.allocate_at_least(total);
@@ -1862,21 +1861,21 @@ class dynamic_padded_array {
         if constexpr (over_aligned_k) {
             auto const address = reinterpret_cast<std::uintptr_t>(raw);
             auto const aligned = (address + object_alignment_k - 1) & ~(object_alignment_k - 1);
-            raw = reinterpret_cast<char *>(aligned);
+            raw = reinterpret_cast<unsigned char *>(aligned);
         }
         raw_ = raw;
         objects_count_ = new_objects_count;
         bytes_total_ = bytes;
 
-        for (std::size_t i = 0; i < objects_count_; ++i) ::new (static_cast<void *>(ptr(i))) object_t();
+        for (std::size_t i = 0; i < objects_count_; ++i) ::new (address(i)) object_t();
 
         return status_t::success_k;
     }
 
     object_t &operator[](std::size_t i) noexcept { return *ptr(i); }
     object_t const &operator[](std::size_t i) const noexcept { return *ptr(i); }
-    object_t *data() noexcept { return ptr(0); }
-    object_t const *data() const noexcept { return ptr(0); }
+    object_t *data() noexcept { return objects_count_ ? ptr(0) : nullptr; }
+    object_t const *data() const noexcept { return objects_count_ ? ptr(0) : nullptr; }
     std::size_t size() const noexcept { return objects_count_; }
     std::size_t stride() const noexcept { return bytes_per_object_; }
     void set_stride(std::size_t b) noexcept {
