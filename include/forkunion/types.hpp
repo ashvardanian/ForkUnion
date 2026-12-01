@@ -348,7 +348,6 @@
 #endif
 
 #if FORKUNION_WITH_PLACE_THREADS_BY_AFFINITY && FORKUNION_OS_POSIX_
-#include <cerrno>  // `errno`, `EINVAL` - the kernel's way of saying "your mask is too narrow"
 #include <sched.h> // `cpu_set_t`, `sched_getaffinity`, `pthread_setaffinity_np`
 #endif
 

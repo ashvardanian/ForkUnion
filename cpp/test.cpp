@@ -48,6 +48,16 @@ inline char const *setting_text(int argc, char **argv, char const *variable, std
     return text && *text ? text : nullptr;
 }
 
+/** A switch, @p fallback when unset: 0, false, off and no turn it off, anything else on. */
+inline bool read_flag_setting(int argc, char **argv, char const *variable, std::string_view flag,
+                              bool fallback = false) noexcept {
+    char const *text = setting_text(argc, argv, variable, flag);
+    if (!text) return fallback;
+    for (char const *off : {"0", "false", "off", "no"})
+        if (std::strcmp(text, off) == 0) return false;
+    return true;
+}
+
 /** What a case reports beyond its checks: that it ran, or why it skipped. */
 struct case_result_t {
     char const *skip_reason = nullptr;
@@ -550,10 +560,7 @@ int main(int argc, char **argv) {
     }
     char const *filter_text = setting_text(argc, argv, "FORKUNION_FILTER", "--filter");
     std::regex const filter {filter_text ? filter_text : ""};
-    char const *refuse_skips = setting_text(argc, argv, "FORKUNION_NO_SKIPS", "--no-skips");
-    bool const skips_refused = refuse_skips && std::strcmp(refuse_skips, "0") != 0 &&
-                               std::strcmp(refuse_skips, "false") != 0 && std::strcmp(refuse_skips, "off") != 0 &&
-                               std::strcmp(refuse_skips, "no") != 0;
+    bool const skips_refused = read_flag_setting(argc, argv, "FORKUNION_NO_SKIPS", "--no-skips");
 
     char capabilities[FORKUNION_CAPABILITIES_NAME_CAPACITY] = {};
     std::size_t capabilities_length = 0;

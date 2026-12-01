@@ -1,1 +1,4 @@
+# Large formatting commits that should be ignored in git blame
+
+# JSON formatting
 1e033fd20f5213459838798c96357f5d96894e84

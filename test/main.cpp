@@ -1978,6 +1978,23 @@ static void test_awkward_spawn_shapes_dispatch_once() noexcept {
 }
 #endif // FORKUNION_WITH_COLOCATE_POOLS_ON_DOMAIN
 
+#if FORKUNION_OS_LINUX_
+
+/** A mask spans every core this thread may run on, as the kernel's cpumask does, even where a
+ *  hidden <tt>/sys/devices/system/cpu/possible</tt> leaves musl counting only the allowed cores. */
+static case_result_t test_mask_spans_allowed_cores() noexcept {
+    fu::core_mask_t allowed;
+    if (!expect_true(fu::succeeded(fu::capture_thread_cores(allowed)))) return {};
+    expect_true(allowed.count() > 0);
+    expect_true(fu::core_mask_t::id_space() >= fu::possible_cores());
+    std::size_t highest = 0;
+    for (std::size_t cpu = 0; cpu != allowed.capacity(); ++cpu)
+        if (allowed.contains(static_cast<fu::core_id_t>(cpu))) highest = cpu;
+    expect_true(fu::core_mask_t::id_space() > highest);
+    return {};
+}
+#endif // FORKUNION_OS_LINUX_
+
 #if FORKUNION_WITH_COLOCATE_POOLS_ON_DOMAIN && FORKUNION_OS_LINUX_ && FORKUNION_WITH_PLACE_THREADS_BY_AFFINITY
 
 /**
@@ -1998,18 +2015,21 @@ static case_result_t test_caller_affinity_is_preserved() noexcept {
     // count read from the affinity mask, as musl's `sysconf` gives, cannot name them.
     fu::core_mask_t narrowed;
     if (!expect_true(fu::succeeded(narrowed.resize()))) return {};
-    std::size_t kept = 0, highest_kept = 0;
+    std::size_t kept = 0;
     for (std::size_t cpu = original.capacity(); cpu-- != 0 && kept < 2;) {
         if (!original.contains(static_cast<fu::core_id_t>(cpu))) continue;
-        if (kept++ == 0) highest_kept = cpu;
+        ++kept;
         narrowed.add(static_cast<fu::core_id_t>(cpu));
     }
 
     bool succeeded = fu::succeeded(fu::restore_thread_cores(narrowed)); // ? Applies `narrowed`
     if (succeeded) {
-        expect_true(fu::possible_cores() > highest_kept);
         fu::machine_topology_t topology;
         succeeded = fu::succeeded(topology.harvest()) && topology.logical_cores_count() == 2;
+        // The harvest names the two cores installed, not two ids a count would invent
+        for (std::size_t domain = 0; succeeded && domain < topology.compute_domains_count(); ++domain)
+            for (fu::core_id_t const core : topology.compute_domain_at(fu::compute_domain_index_t {domain}).core_ids)
+                succeeded = succeeded && narrowed.contains(core);
 
         if (succeeded) {
             fu::distributed_pool_t pool;
@@ -2886,6 +2906,9 @@ int main(int argc, char **argv) {
     run_test_case("test_caller_affinity_is_preserved", test_caller_affinity_is_preserved);
 #endif
 #endif // FORKUNION_WITH_COLOCATE_POOLS_ON_DOMAIN
+#if FORKUNION_OS_LINUX_
+    run_test_case("test_mask_spans_allowed_cores", test_mask_spans_allowed_cores);
+#endif
 
     // On 32-bit architectures, limit thread counts to avoid resource exhaustion. Each thread needs
     // ~8MB stack, and 255 threads would consume 2GB+ address space

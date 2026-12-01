@@ -7,8 +7,8 @@
  */
 #pragma once
 #include "capabilities.hpp"
-#if FORKUNION_OS_LINUX_ && FORKUNION_WITH_OS_THREADS
-#include <sys/syscall.h> // `SYS_gettid`
+#if FORKUNION_OS_LINUX_
+#include <sys/syscall.h> // `SYS_gettid`, `SYS_sched_getaffinity`
 #include <unistd.h>      // `syscall`
 #endif
 
@@ -225,17 +225,20 @@ class core_mask {
 #if FORKUNION_OS_WINDOWS_
         WORD const groups = ::GetActiveProcessorGroupCount();
         return static_cast<std::size_t>(groups ? groups : 1) * win_processors_per_group_k;
+#elif FORKUNION_OS_LINUX_
+        // The raw call returns the bytes of the kernel's cpumask it copied, which libc turns
+        // into 0, so ids stay covered where `/sys/devices/system/cpu/possible` is hidden; 8192
+        // bits is the largest `CONFIG_NR_CPUS` mainline Linux builds
+        core_mask_word_t widest[8192 / bits_per_word_k];
+        long const copied = ::syscall(SYS_sched_getaffinity, 0, sizeof(widest), widest);
+        return max_of(possible_cores(), copied > 0 ? static_cast<std::size_t>(copied) * 8 : std::size_t(0));
 #else
         return possible_cores();
 #endif
     }
 
-    /** Sizes the mask for @p cores, leaving it unusable rather than half-sized when the
-     *  allocation fails. */
-    status_t resize_for(std::size_t const cores) noexcept { return words_.resize(div_ceil(cores, bits_per_word_k)); }
-
     /** Sizes the mask to hold every id this machine can produce, per @ref id_space. */
-    status_t resize() noexcept { return resize_for(id_space()); }
+    status_t resize() noexcept { return words_.resize(div_ceil(id_space(), bits_per_word_k)); }
 
     void reset() noexcept { words_.reset(); }
     void clear() noexcept { std::memset(words_.data(), 0, bytes()); }
@@ -278,15 +281,10 @@ using core_mask_t = core_mask<>;
  */
 inline status_t capture_thread_cores([[maybe_unused]] core_mask_t &cores) noexcept {
 #if FORKUNION_OS_LINUX_
-    // A `cpu_set_t` is an array of `__cpu_mask`, exactly `core_mask_word_t` here. The kernel
-    // rejects a buffer smaller than its cpumask; grow once instead of guessing `nr_cpu_ids`.
-    std::size_t cores_to_fit = core_mask_t::id_space();
-    for (int attempt = 0; attempt < 4; ++attempt, cores_to_fit *= 2) {
-        if (status_t const grew = cores.resize_for(cores_to_fit); failed(grew)) return grew;
-        if (::sched_getaffinity(0, cores.bytes(), static_cast<cpu_set_t *>(cores.data())) == 0)
-            return status_t::success_k;
-        if (errno != EINVAL) break; // ! Anything but "your buffer is too small" will not improve
-    }
+    // A `cpu_set_t` is an array of `__cpu_mask`, exactly `core_mask_word_t` here, and `id_space()`
+    // already spans the kernel's cpumask, so one call suffices.
+    if (status_t const grew = cores.resize(); failed(grew)) return grew;
+    if (::sched_getaffinity(0, cores.bytes(), static_cast<cpu_set_t *>(cores.data())) == 0) return status_t::success_k;
     cores.reset();
     return status_t::unsupported_k;
 
