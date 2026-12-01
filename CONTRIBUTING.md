@@ -4,6 +4,17 @@ The [Testing & Benchmarking](https://github.com/ashvardanian/ForkUnion/blob/main
 Configuring the CMake build points `core.hooksPath` at `.githooks`, which arms the hooks below.
 `FORKUNION_BUILD_LIBRARIES` names the libraries: `forkunion_static` and `forkunion_shared` are always declared; on, the default for a top-level build, it builds them by default and installs them, and off, it builds them only for a target that links them.
 
+## Bugs First
+
+The most useful contributions, in order:
+
+- __A reproducible bug report:__ the smallest input that fails, the exact version and build, the hardware, and what you expected.
+- __A bug fix__ with the test that catches it.
+- __A feature request__ that describes the problem you face.
+
+Features, refactors and "improvements" come last, and only after we agree on a design in an issue.
+ForkUnion keeps one design language across its C++ core, C interface and bindings, and code written before that conversation rarely fits it.
+
 ## Test Suites
 
 ### Principles
@@ -23,6 +34,8 @@ Checks fire on worker threads and inside helpers as well as in a case's own body
 After a crash, `p test_run` in a core dump names the case in progress and the last failed check, and the crash handler prints the case too.
 
 ### Running
+
+Configure, build and test the `debug` preset, then run each binding suite from the repository root:
 
 ```bash
 cmake --preset debug                    # with the tests and benchmarks
@@ -181,7 +194,7 @@ The README lists the public macro families; the internal ones, which end in `_`,
 | Operating-system fact | `FORKUNION_OS_<OS>_`       | `FORKUNION_OS_LINUX_`       |
 | Toolchain fact        | `FORKUNION_HAS_<FEATURE>_` | `FORKUNION_HAS_INLINE_ASM_` |
 
-Architectures are spelled `X8664`, `ARM64`, `RISCV64` and `WASM`.
+Architectures are spelled `X8664`, `ARM64`, `RISCV64`, `PPC64` and `WASM`.
 Only `include/forkunion/types.hpp` reads the operating-system predefines, like `__linux__` or `_WIN32`; compiler predefines, like `__clang__` or `_MSC_VER`, are tested directly.
 `defined(...)` appears only in a `!defined` default and in a guard that an `#error` follows.
 
@@ -190,7 +203,8 @@ Only `include/forkunion/types.hpp` reads the operating-system predefines, like `
 A file never includes both a library's SDK umbrella `<X/X.hpp>` and its native umbrella `<X.hpp>`, for this library and every sibling, and nothing under `include/` includes a header that resolves under `cpp/`; C headers are the ABI every SDK sits on, so they are free everywhere. `.githooks/pre-commit` refuses both.
 A try-only claim is an atomic bit or `fu::spin_mutex_t`, anything that waits is `fu::fair_mutex_t` from `<forkunion/locks.hpp>`, and ForkUnion holds no reader-writer gate yet; `.githooks/pre-commit` refuses any other new lock, so ask first.
 
-Each library keeps its containers in `include/<lib>/*.hpp` behind its `::types` target, which links only the C ABI, carries no define, includes no kernel and calls nothing the library exports.
+Each kernel library, such as NumKong or StringZilla, keeps its containers in `include/<lib>/*.hpp` behind its `::types` target, which links only the C ABI, carries no define, includes no kernel and calls nothing the library exports.
+Each engine keeps its templates in `include/<lib>/`, which its `::header` target names.
 ForkUnion and SmashTable define nothing for header-only builds, so their `::header` is also their container layer.
 Every operation one of a library's kernels backs is a verb under `cpp/`, which links the library, calls only `_best` exports and includes only C and `::types` headers.
 No relative header path sits in two of `c/`, `include/` and `cpp/`.

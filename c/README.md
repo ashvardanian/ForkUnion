@@ -2,13 +2,15 @@
 
 ForkUnion provides a pure C99 API via `forkunion/forkunion.h`, wrapping the C++ implementation in pre-compiled libraries: `libforkunion_static.a` or `libforkunion_shared.so`.
 The C API uses opaque `fu_topology_t` and `fu_pool_t` handles and function pointers for callbacks, making it compatible with any C99+ compiler.
-Under the hood, a `fu_pool_t` is a `flat_pool`, a `colocated_pool`, or a `distributed_pool` of the [native C++ library](https://github.com/ashvardanian/ForkUnion/blob/main/README.md#intro-in-c), and the [C++ SDK](../cpp/README.md) wraps this same ABI in RAII owners.
+Under the hood, a `fu_pool_t` is a `flat_pool`, a `colocated_pool`, or a `distributed_pool` of the [native C++ library](../cpp/README.md#native-pools), and the [C++ SDK](../cpp/README.md#precompiled-sdk) wraps this same ABI in RAII owners.
 
 A function returns `fu_status_t` if and only if it can fail, and its result then travels through a trailing output pointer.
 A function that cannot fail returns its value directly and takes no status.
 Success is `fu_success_k`, every failure is negative, and `fu_status_to_string` spells any status as static English text.
 
 ## Installation
+
+Fetch the repository at configure time and link one of the two compiled libraries:
 
 ```cmake
 FetchContent_Declare(
@@ -25,6 +27,8 @@ Installing also drops a `forkunion.pc`, so `pkg-config --cflags --libs forkunion
 The archive is C++ behind a C facade, so a C consumer linking it by hand names the C++ runtime itself: `-lstdc++ -lpthread`, or `-lc++` under Apple's toolchain.
 
 ## Quickstart
+
+This program harvests the topology, spawns a pool over every logical core, and greets from each thread:
 
 ```c
 #include <stdio.h>                // printf

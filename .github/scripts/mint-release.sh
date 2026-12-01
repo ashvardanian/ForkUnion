@@ -16,7 +16,7 @@ echo "$version" > VERSION
 perl -pi -e 's/^(version = ")[^"]+/$1$ENV{version}/' Cargo.toml pixi.toml
 perl -0pi -e 's/^(name = "forkunion"\nversion = ")[^"]+/$1$ENV{version}/m' Cargo.lock
 perl -pi -e 's/^(    \.version = ")[^"]+/$1$ENV{version}/' build.zig.zon
-perl -pi -e 's/^([[:space:]]*GIT_TAG v)[^[:space:]]+$/$1$ENV{version}/; s/^(forkunion = (\{ version = )?")[^"]+/$1$ENV{version}/; s/(ForkUnion\/archive\/refs\/tags\/v)[^\/[:space:]]+(\.tar\.gz)/$1$ENV{version}$2/; s/^(forkunion = \{git = "[^"]+", tag = "v)[^"]+/$1$ENV{version}/' README.md
+perl -pi -e 's/^([[:space:]]*GIT_TAG v)[^[:space:]]+$/$1$ENV{version}/; s/^(forkunion = (\{ version = )?")[^"]+/$1$ENV{version}/; s/(ForkUnion\/archive\/refs\/tags\/v)[^\/[:space:]]+(\.tar\.gz)/$1$ENV{version}$2/; s/^(forkunion = \{git = "[^"]+", tag = "v)[^"]+/$1$ENV{version}/' c/README.md cpp/README.md rust/README.md zig/README.md mojo/README.md
 perl -pi -e 's/^([[:space:]]+VERSION )[0-9.]+$/$1$ENV{core}/' CMakeLists.txt
 perl -pi -e 's/^(#define FORKUNION_VERSION_MAJOR )[0-9]+$/$1$ENV{major}/; s/^(#define FORKUNION_VERSION_MINOR )[0-9]+$/$1$ENV{minor}/; s/^(#define FORKUNION_VERSION_PATCH )[0-9]+$/$1$ENV{patch}/' include/forkunion.hpp include/forkunion/types.hpp
 perl -pi -e 's/^(comptime BINDING_MAJOR = )[0-9]+$/$1$ENV{major}/' mojo/forkunion/library.mojo

@@ -76,7 +76,7 @@ struct ErrorKind(Equatable, ImplicitlyCopyable, TrivialRegisterPassable, Writabl
     comptime ALREADY_SPAWNED = Self(-6)
     """The pool is already spawned; terminate it first."""
     comptime NOT_SPAWNED = Self(-7)
-    """The pool was never spawned."""
+    """The pool holds no workers: it was never spawned, or was terminated since."""
     comptime THREAD_REFUSED = Self(-8)
     """The OS declined to create a thread - a resource limit, or permissions."""
     comptime TOPOLOGY_UNAVAILABLE = Self(-9)
@@ -289,7 +289,7 @@ struct Capabilities(Equatable, ImplicitlyCopyable, TrivialRegisterPassable):
     """
 
     var bits: UInt32
-    """One bit per facility, laid out as the C `fu_capability_t` enumerators are."""
+    """One bit per facility, laid out as the C `fu_capabilities_t` enumerators are."""
 
     comptime NONE = Self(0)
     """Nothing detected, or nothing compiled in."""

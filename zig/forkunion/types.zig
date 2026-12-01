@@ -15,7 +15,9 @@ const std = @import("std");
 
 extern fn fu_status_to_string(status: c_int) [*:0]const u8;
 
-/// Why a call into the C core failed, mirroring `fu_status_t` value-for-value.
+/// Why a call into the C core failed, mirroring `fu_status_t` value-for-value, except for the
+/// `fu_library_missing_k` and `fu_symbol_missing_k` a loading binding reports, as this one
+/// links the core.
 ///
 /// Non-exhaustive, so a status a newer core reports arrives intact rather than coerced.
 pub const Status = enum(c_int) {

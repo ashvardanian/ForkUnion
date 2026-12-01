@@ -91,6 +91,8 @@ No include climbs with `..` or uses quotes, and the runner refuses a repo file n
 
 ## Running
 
+Run every model from this folder, or one scenario, and name a GenMC binary to run both checkers:
+
 ```sh
 ./check.sh                                   # Spin only, GenMC skipped when absent
 ./check.sh flat_pool/moods.pml               # one scenario

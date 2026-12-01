@@ -1,7 +1,7 @@
 # ForkUnion's own checks, behind the settings the shared checks read.
 
 settings(
-    shared_sha256 = "647c65ce872f0160311e0d6020263384c225ab74d3ef91d3a955e5ae39f92a7c",
+    shared_sha256 = "0c784effea3787127e1567be5c163908f4d364a1062e715474497a66202ec2f8",
     project_name = "ForkUnion",
     project_namespace = "ashvardanian::forkunion",
     project_include_prefix = "forkunion",
@@ -61,7 +61,11 @@ settings(
         {"kind": "after", "path": "Cargo.lock", "anchor": "name = \"forkunion\"", "text": "version = \"{version}\""},
         {"kind": "line", "path": "build.zig.zon", "text": "    .version = \"{version}\","},
         {"kind": "only", "path": "pixi.toml", "patterns": [["^version = \"([^\"]+)\"$", 1]]},
-        {"kind": "only", "path": "README.md", "patterns": [["^\\s*GIT_TAG v([^\\s]+)$", 1], ["^forkunion = (\\{ version = )?\"([^\"]+)\".*", 2], [".*ForkUnion/archive/refs/tags/v(.+)\\.tar\\.gz.*", 1], ["^forkunion = \\{git = \"[^\"]+\", tag = \"v([^\"]+)\"\\}.*", 1]]},
+        {"kind": "only", "path": "c/README.md", "patterns": [["^\\s*GIT_TAG v([^\\s]+)$", 1]]},
+        {"kind": "only", "path": "cpp/README.md", "patterns": [["^\\s*GIT_TAG v([^\\s]+)$", 1]]},
+        {"kind": "only", "path": "rust/README.md", "patterns": [["^forkunion = (\\{ version = )?\"([^\"]+)\".*", 2]]},
+        {"kind": "only", "path": "zig/README.md", "patterns": [[".*ForkUnion/archive/refs/tags/v(.+)\\.tar\\.gz.*", 1]]},
+        {"kind": "only", "path": "mojo/README.md", "patterns": [["^forkunion = \\{git = \"[^\"]+\", tag = \"v([^\"]+)\"\\}.*", 1]]},
         {"kind": "matches", "path": "CMakeLists.txt", "pattern": "^\\s+VERSION {core_pattern}$"},
         {"kind": "line", "path": "include/forkunion.hpp", "text": "#define FORKUNION_VERSION_MAJOR {major}", "label": "include/forkunion.hpp:MAJOR"},
         {"kind": "line", "path": "include/forkunion.hpp", "text": "#define FORKUNION_VERSION_MINOR {minor}", "label": "include/forkunion.hpp:MINOR"},
@@ -254,9 +258,11 @@ def _release_files(version, zig_version, cmake_version):
         "Cargo.lock": "[[package]]\nname = \"forkunion\"\nversion = \"%s\"\n" % version,
         "build.zig.zon": ".{\n    .version = \"%s\",\n}\n" % zig_version,
         "pixi.toml": "[workspace]\nversion = \"%s\"\n\n[package]\nversion = \"%s\"\n" % (version, version),
-        "README.md": ("    GIT_TAG v%s\nforkunion = \"%s\"\nforkunion = { version = \"%s\", features = [\"portable\"] }\n" % (version, version, version) +
-                      "zig fetch https://github.com/ashvardanian/ForkUnion/archive/refs/tags/v%s.tar.gz\n" % version +
-                      "forkunion = {git = \"https://github.com/ashvardanian/ForkUnion\", tag = \"v%s\"}\n" % version),
+        "c/README.md": "    GIT_TAG v%s\n" % version,
+        "cpp/README.md": "    GIT_TAG v%s\n" % version,
+        "rust/README.md": "forkunion = \"%s\"\nforkunion = { version = \"%s\", features = [\"portable\"] }\n" % (version, version),
+        "zig/README.md": "zig fetch https://github.com/ashvardanian/ForkUnion/archive/refs/tags/v%s.tar.gz\n" % version,
+        "mojo/README.md": "forkunion = {git = \"https://github.com/ashvardanian/ForkUnion\", tag = \"v%s\"}\n" % version,
         "CMakeLists.txt": "project(\n    forkunion\n    VERSION %s\n)\n" % cmake_version,
         "include/forkunion.hpp": defines,
         "include/forkunion/types.hpp": defines,
