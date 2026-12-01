@@ -34,7 +34,7 @@
 //! Date: May 29, 2025
 use std::error::Error;
 
-use rayon::{prelude::*, ThreadPool as RayonPool, ThreadPoolBuilder};
+use rayon::{ThreadPool as RayonPool, ThreadPoolBuilder, prelude::*};
 use tokio::runtime::Runtime as TokioRuntime;
 use tokio::task::JoinSet;
 
@@ -42,7 +42,7 @@ use forkunion as fu;
 use forkunion::ParallelIteratorExt;
 
 mod harness;
-use harness::{env_parsed, Loop, Settings};
+use harness::{Loop, Settings, env_parsed};
 
 /// Physical constants.
 const G_CONST: f32 = 6.674e-11;

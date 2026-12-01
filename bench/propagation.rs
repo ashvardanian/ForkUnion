@@ -30,6 +30,7 @@
 //!
 //! File: bench/propagation.rs
 //! Author: Ash Vardanian
+//! Date: July 14, 2026
 use std::error::Error;
 
 use rayon::prelude::*;
@@ -39,7 +40,7 @@ use forkunion as fu;
 use forkunion::SyncMutPtr;
 
 mod harness;
-use harness::{env_parsed, Loop, Settings};
+use harness::{Loop, Settings, env_parsed};
 
 /// A component name: the smallest vertex index reachable so far.
 type Label = u32;

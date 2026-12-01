@@ -14,7 +14,7 @@ use crate::parallel::{ParallelIterator, ParallelSchedule};
 use crate::topology::{CallerExclusivity, Capabilities, ComputeDomain, MemoryDomain, Topology};
 use crate::types::{Error, Result, Status, SyncMutPtr, TasksRange, ThreadInDomain};
 
-extern "C" {
+unsafe extern "C" {
     fn fu_pool_new(name: *const c_char, allowed: u32, pool_out: *mut *mut c_void) -> c_int;
     fn fu_pool_delete(pool: *mut c_void);
     fn fu_pool_spawn(topology: *mut c_void, pool: *mut c_void, threads: usize, exclusivity: c_int) -> c_int;
@@ -357,11 +357,7 @@ impl ThreadPool {
     pub fn compute_domains_count(&self) -> usize {
         let mut answer = usize::MAX;
         let status = unsafe { fu_pool_compute_domains_count(self.inner, &mut answer) };
-        if status == 0 {
-            answer
-        } else {
-            0
-        }
+        if status == 0 { answer } else { 0 }
     }
 
     /// Returns the number of threads in a specific compute_domain.
@@ -391,11 +387,7 @@ impl ThreadPool {
     pub fn threads_count_in(&self, compute_domain_index: usize) -> usize {
         let mut answer = usize::MAX;
         let status = unsafe { fu_pool_threads_count_in(self.inner, compute_domain_index, &mut answer) };
-        if status == 0 {
-            answer
-        } else {
-            0
-        }
+        if status == 0 { answer } else { 0 }
     }
 
     /// Returns the number of threads in the pool.
@@ -403,11 +395,7 @@ impl ThreadPool {
     pub fn threads_count(&self) -> usize {
         let mut answer = usize::MAX;
         let status = unsafe { fu_pool_threads_count(self.inner, &mut answer) };
-        if status == 0 {
-            answer
-        } else {
-            0
-        }
+        if status == 0 { answer } else { 0 }
     }
 
     /// Converts a global thread index to a local thread index within a compute_domain.
@@ -428,11 +416,7 @@ impl ThreadPool {
         let mut answer = usize::MAX;
         let status =
             unsafe { fu_pool_locate_thread_in(self.inner, global_thread_index, compute_domain_index, &mut answer) };
-        if status == 0 {
-            answer
-        } else {
-            0
-        }
+        if status == 0 { answer } else { 0 }
     }
 
     /// Transitions worker threads to a power-saving sleep state.
@@ -754,7 +738,7 @@ impl ThreadPool {
     ) -> Result<usize> {
         let mut generation = 0usize;
         Error::check(
-            fu_pool_unsafe_for_threads(self.inner, callback, context, &mut generation),
+            unsafe { fu_pool_unsafe_for_threads(self.inner, callback, context, &mut generation) },
             "fu_pool_unsafe_for_threads",
         )?;
         Ok(generation)
@@ -783,7 +767,7 @@ impl ThreadPool {
     /// Must be called on the thread operating the pool; the dispatched callback and context must
     /// still be valid.
     pub unsafe fn unsafe_join(&self, generation: usize) {
-        fu_pool_unsafe_join(self.inner, generation)
+        unsafe { fu_pool_unsafe_join(self.inner, generation) }
     }
 }
 
@@ -900,11 +884,7 @@ impl Fabric {
     pub fn memory_levels_count(&self) -> usize {
         let mut answer = usize::MAX;
         let status = unsafe { fu_fabric_memory_levels_count(self.inner, &mut answer) };
-        if status == 0 {
-            answer
-        } else {
-            1
-        }
+        if status == 0 { answer } else { 1 }
     }
 }
 
@@ -1305,8 +1285,8 @@ where
 
 #[cfg(test)]
 mod tests {
-    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::vec::Vec;
 
     use super::*;

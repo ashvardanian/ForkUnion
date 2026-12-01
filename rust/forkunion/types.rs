@@ -576,7 +576,7 @@ impl<T> SyncConstPtr<T> {
     #[inline]
     #[must_use]
     pub unsafe fn get(&self, index: usize) -> &T {
-        &*self.ptr.add(index)
+        unsafe { &*self.ptr.add(index) }
     }
 
     /// Returns the raw pointer.
@@ -619,7 +619,7 @@ impl<T> SyncMutPtr<T> {
     #[inline]
     #[must_use]
     pub unsafe fn get(&self, index: usize) -> *mut T {
-        self.ptr.add(index)
+        unsafe { self.ptr.add(index) }
     }
 
     /// Returns the raw pointer.
@@ -678,8 +678,8 @@ impl IndexedSplit {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::vec::Vec;
 
     use super::*;

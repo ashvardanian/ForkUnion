@@ -1,4 +1,4 @@
-# TOML formatting for Cargo.toml / rust-toolchain.toml, enforced by .githooks/pre-commit.
+# TOML formatting for Cargo.toml, enforced by .githooks/pre-commit.
 #
 # The point is to keep trailing comments column-aligned (like the C++ AlignTrailingComments house
 # style) without dprint's TOML pass reordering keys or exploding `[]` onto two lines. taplo aligns

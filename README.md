@@ -989,7 +989,6 @@ build_debug/forkunion_test
 For Rust, use the following commands to verify no_std compatibility:
 
 ```bash
-rustup toolchain install
 cargo build --lib --no-default-features --release
 cargo build --lib --no-default-features --features place-memory-on-domain --release
 cargo doc --lib --no-default-features --no-deps

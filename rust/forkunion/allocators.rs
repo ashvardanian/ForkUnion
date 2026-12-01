@@ -15,10 +15,10 @@ use core::slice;
 
 use crate::parallel::{ParallelSlice, ParallelSliceMut};
 use crate::topology::{MemoryDomain, MemoryDomainId, Topology};
-use crate::types::{bytes_for_elements, Error, Result, Status, SyncMutPtr, DEFAULT_ALIGNMENT};
+use crate::types::{DEFAULT_ALIGNMENT, Error, Result, Status, SyncMutPtr, bytes_for_elements};
 
 // C FFI declarations
-extern "C" {
+unsafe extern "C" {
     fn fu_allocate_at_least_on_domain_id(
         memory_domain_id: i32,
         minimum_bytes: usize,
@@ -100,7 +100,7 @@ impl AllocationResult {
     pub unsafe fn as_mut_slice_of<T>(&mut self) -> &mut [T] {
         let element_size = core::mem::size_of::<T>();
         let element_count = self.allocated_bytes / element_size;
-        slice::from_raw_parts_mut(self.ptr.as_ptr() as *mut T, element_count)
+        unsafe { slice::from_raw_parts_mut(self.ptr.as_ptr() as *mut T, element_count) }
     }
 
     /// Converts a typed slice into the allocation's memory space, immutably.
@@ -114,7 +114,7 @@ impl AllocationResult {
     pub unsafe fn as_slice_of<T>(&self) -> &[T] {
         let element_size = core::mem::size_of::<T>();
         let element_count = self.allocated_bytes / element_size;
-        slice::from_raw_parts(self.ptr.as_ptr() as *const T, element_count)
+        unsafe { slice::from_raw_parts(self.ptr.as_ptr() as *const T, element_count) }
     }
 }
 
@@ -1263,10 +1263,12 @@ mod tests {
         let n = 4096usize;
         let mut replicas: ReplicatedArray<u32> = ReplicatedArray::new_in(&topology, n).expect("replicated array");
         assert_eq!(replicas.len(), n);
-        assert!(replicas
-            .on_memory_domain(MemoryDomain(0))
-            .iter()
-            .all(|&value| value == 0));
+        assert!(
+            replicas
+                .on_memory_domain(MemoryDomain(0))
+                .iter()
+                .all(|&value| value == 0)
+        );
         assert_eq!(
             replicas.memory_domains_count(),
             topology.memory_domains_count().unwrap()
@@ -1615,9 +1617,11 @@ mod tests {
     fn invalid_domain_id_yields_no_allocator() {
         let topology = Topology::new().unwrap();
         let memory_domains = topology.memory_domains_count().unwrap();
-        assert!(topology
-            .memory_domain_id_at_index(MemoryDomain(memory_domains + 1))
-            .is_err());
+        assert!(
+            topology
+                .memory_domain_id_at_index(MemoryDomain(memory_domains + 1))
+                .is_err()
+        );
     }
 
     /// Standard containers keep their storage on the domain, and a growth the allocator refuses

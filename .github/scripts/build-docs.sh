@@ -5,13 +5,12 @@
 set -euo pipefail
 version=$(cat VERSION)
 name=forkunion_docs_$version out=build/forkunion_docs_$version
-# Rustdoc's JSON is unstable, and `rust-version` needs 1.100, which reaches stable on 2026-11-12.
-toolchain=${FORKUNION_RUST_TOOLCHAIN:-beta-2026-10-18}
 rm -rf "$out" && mkdir -p "$out"/{doxygen,headers,rust,mojo}
 
 rm -rf build/xml && (cd docs && doxygen conf.dox) && cp -r build/xml/. "$out/doxygen"
 git ls-files c/forkunion/forkunion.h include/forkunion.hpp 'include/forkunion/*.hpp' | xargs cp --parents -t "$out/headers"
-RUSTC_BOOTSTRAP=1 cargo +"$toolchain" rustdoc --lib -- -Z unstable-options --output-format json
+# Stable 1.100 emits rustdoc's JSON only behind `-Z unstable-options`, so this one step bootstraps it.
+RUSTC_BOOTSTRAP=1 cargo rustdoc --lib -- -Z unstable-options --output-format json
 cp "${CARGO_TARGET_DIR:-target}/doc/forkunion.json" "$out/rust/"
 git ls-files zig/forkunion.zig 'zig/forkunion/*.zig' | xargs cp --parents -t "$out"
 mojo doc -o "$out/mojo/forkunion.json" mojo/forkunion

@@ -10,7 +10,7 @@ use core::cell::UnsafeCell;
 use core::marker::PhantomData;
 
 use crate::allocators::{DomainAllocator, PinnedVec};
-use crate::scheduling::{fold_with_scratch, ThreadPool};
+use crate::scheduling::{ThreadPool, fold_with_scratch};
 use crate::topology::{MemoryDomain, Topology};
 use crate::types::{CacheAligned, Result, SyncMutPtr, TasksRange, ThreadInDomain};
 
@@ -37,7 +37,7 @@ impl<T> SyncOnceCell<T> {
 
     /// SAFETY: Caller must ensure only one thread calls this
     unsafe fn set(&self, value: T) {
-        *self.inner.get() = Some(value);
+        unsafe { *self.inner.get() = Some(value) };
     }
 
     fn into_inner(self) -> Option<T> {
@@ -1229,8 +1229,8 @@ pub mod prelude {
 
 #[cfg(test)]
 mod tests {
-    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
     use std::vec;
     use std::vec::Vec;
 

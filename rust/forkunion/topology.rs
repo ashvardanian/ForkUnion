@@ -12,7 +12,7 @@ use core::ffi::{c_char, c_int, c_void};
 use crate::types::Status;
 use crate::types::{Error, Result};
 
-extern "C" {
+unsafe extern "C" {
     fn fu_version_major() -> c_int;
     fn fu_version_minor() -> c_int;
     fn fu_version_patch() -> c_int;
@@ -635,12 +635,16 @@ mod tests {
 
         // An index this machine does not have is absence, and now says so instead of answering 0 -
         // which was indistinguishable from a domain that genuinely rates zero.
-        assert!(topology
-            .compute_capacity_in(ComputeDomain(compute_domains + 64))
-            .is_err());
-        assert!(topology
-            .compute_cache_bytes_per_core_in(ComputeDomain(compute_domains + 64))
-            .is_err());
+        assert!(
+            topology
+                .compute_capacity_in(ComputeDomain(compute_domains + 64))
+                .is_err()
+        );
+        assert!(
+            topology
+                .compute_cache_bytes_per_core_in(ComputeDomain(compute_domains + 64))
+                .is_err()
+        );
         assert!(topology.local_memory_of(ComputeDomain(compute_domains + 64)).is_err());
     }
 }
