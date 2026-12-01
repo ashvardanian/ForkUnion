@@ -16,7 +16,7 @@ if (NOT TARGET Taskflow::Taskflow)
     FetchContent_Declare(
         taskflow
         GIT_REPOSITORY https://github.com/taskflow/taskflow.git
-        GIT_TAG v4.1.0
+        GIT_TAG 45366fe5bc4f2f8ec9aa590b40c504e296886865 # v4.1.0
         SOURCE_SUBDIR forkunion-populate-only
     )
     FetchContent_MakeAvailable(taskflow)
