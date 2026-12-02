@@ -450,7 +450,10 @@ struct colocated_pool {
 
         // The startup sequence for the POSIX threads differs from the `flat_pool`,
         // where at start up there is a race condition to read the `pthreads_`.
-        // So we mark the threads as "napping" until the
+        // Mark the threads as napping until all handles are stored, then wait for
+        // every worker to publish its metadata before `spawn_` returns.
+        thread_index_t const worker_threads = threads - use_caller_thread;
+        atomic_ref<thread_index_t>(threads_to_sync_).store(worker_threads, std::memory_order_relaxed);
         atomic_ref<mood_t>(mood_).store(mood_t::nap_k, std::memory_order_release);
 
         // Initializing the thread pool can fail for all kinds of reasons, like:
@@ -539,6 +542,10 @@ struct colocated_pool {
 
         // If all went well, we can store the thread-pool and start using it
         atomic_ref<mood_t>(mood_).store(mood_t::grind_k, std::memory_order_release);
+        micro_yield_t micro_yield;
+        thread_index_t remaining;
+        while ((remaining = atomic_ref<thread_index_t>(threads_to_sync_).load(std::memory_order_acquire)) != 0)
+            micro_yield(&threads_to_sync_, remaining, first_thread_, wait_uncapped_k);
         return status_t::success_k;
     }
 
@@ -882,6 +889,7 @@ struct colocated_pool {
         exclusivity_ = caller_inclusive_k;
         memory_domain_id_ = memory_domain_id_t {-1};
         pin_granularity_ = pin_to_core_k;
+        atomic_ref<thread_index_t>(threads_to_sync_).store(0, std::memory_order_relaxed);
     }
 
     /** Clears the fork state and trampoline between dispatches. */
@@ -946,9 +954,8 @@ struct colocated_pool {
     /** Stores the odd @p generation, waking parked workers first; the claim leaves this caller
      *  its only writer. */
     generation_t step_epoch_and_wake_(epoch_index_t const generation) noexcept {
-        // We are most likely already "grinding"; parked workers, and any still in their startup
-        // wait after a `nap`, wake on this store. Read first, so a grinding pool takes no extra
-        // store or syscall. A release, as that startup wait reads its handle after this store.
+        // We are most likely already "grinding"; parked workers wake on this store. Read first, so
+        // a grinding pool takes no extra store or syscall.
         mood_t const mood = atomic_ref<mood_t>(mood_).load(std::memory_order_relaxed);
         if (mood != mood_t::grind_k) atomic_ref<mood_t>(mood_).store(mood_t::grind_k, std::memory_order_release);
 
@@ -1046,9 +1053,8 @@ struct colocated_pool {
         // for a bit until the pool is ready.
         mood_t mood;
         micro_yield_t micro_yield;
-        // Only `mood_` moves here, so a monitored waiter wakes on the store leaving a parked mood.
-        while ((mood = atomic_ref<mood_t>(pool->mood_).load(std::memory_order_acquire)) == mood_t::nap_k ||
-               mood == mood_t::sleep_k)
+        // Only `mood_` moves here, so a monitored waiter wakes on the store leaving `nap_k`.
+        while ((mood = atomic_ref<mood_t>(pool->mood_).load(std::memory_order_acquire)) == mood_t::nap_k)
             // Technically, we are not on the zero thread index, but we don't know our index yet.
             micro_yield(&pool->mood_, mood, static_cast<thread_index_t>(0), wait_uncapped_k);
 
@@ -1091,6 +1097,9 @@ struct colocated_pool {
             bool const use_caller_thread = exclusivity == caller_inclusive_k;
             if (use_caller_thread)
                 assert(local_thread_index != 0 && "The zero index is for the main thread, not worker!");
+
+            // Released, so the spawn waiting for zero sees this worker's ID before a `nap` reads it
+            atomic_ref<thread_index_t>(pool->threads_to_sync_).fetch_sub(1, std::memory_order_release);
         }
         thread_index_t const global_thread_index = pool->first_thread_ + local_thread_index;
 
