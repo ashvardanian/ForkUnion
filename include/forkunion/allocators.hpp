@@ -132,10 +132,9 @@ struct linux_numa_allocator {
     /**
      *  @brief Allocates memory for at least @p size elements of @c value_type.
      *  @param[in] size The number of elements to allocate.
-     *  @param[in] page_size_bytes The size of the memory page to allocate, must be a multiple of
-     *      <tt>sizeof(value_type)</tt>.
+     *  @param[in] page_size_bytes The size of the memory page to allocate.
      *  @return An @c allocation_result holding the pointer and the element count, empty when the
-     *      allocation fails or the size is not a multiple of <tt>sizeof(value_type)</tt>.
+     *      allocation fails or a huge page would end in a partial element.
      */
     allocation_result<value_type *, size_type> allocate_at_least(size_type size, size_type page_size_bytes) noexcept {
         assert(std::has_single_bit(page_size_bytes) && "A page is a power of two bytes, which rules out zero");
@@ -146,12 +145,14 @@ struct linux_numa_allocator {
         // ? `size_bytes` was positive, so rounding wrapped
         if (aligned_size_bytes == 0) return {};
 
-        // Check if the new size is actually perfectly divisible by the `sizeof(value_type)`
-        if (aligned_size_bytes % sizeof(value_type)) return {}; // ! Not a size multiple
-        auto result_ptr = allocate(aligned_size_bytes / sizeof(value_type), page_size_bytes);
+        // `deallocate` unmaps whole elements: a base page rounds a tail under one page back up,
+        // while a huge page rounds none.
+        if (page_size_bytes != ram_page_size() && aligned_size_bytes % sizeof(value_type)) return {};
+        void *result_ptr = linux_numa_allocate(aligned_size_bytes, page_size_bytes, memory_domain_id_);
         if (!result_ptr) return {}; // ! Allocation failed
         size_type const pages_count = aligned_size_bytes / page_size_bytes;
-        return {result_ptr, aligned_size_bytes / sizeof(value_type), aligned_size_bytes, pages_count};
+        return {static_cast<value_type *>(result_ptr), aligned_size_bytes / sizeof(value_type), aligned_size_bytes,
+                pages_count};
     }
 
     /**
@@ -173,8 +174,7 @@ struct linux_numa_allocator {
     /**
      *  @brief Allocates memory for at least @p size elements of @c value_type.
      *  @param[in] size The number of elements to allocate.
-     *  @return An @c allocation_result holding the pointer and the element count, empty when the
-     *      allocation fails or the size is not a multiple of <tt>sizeof(value_type)</tt>.
+     *  @return An @c allocation_result holding the pointer and the element count, empty on failure.
      */
     allocation_result<value_type *, size_type> allocate_at_least(size_type size) noexcept {
         // Go through all of the typical Linux page sizes, finding the largest one that makes sense
@@ -517,7 +517,9 @@ struct freebsd_numa_allocator {
         size_type const aligned_size_bytes = round_up_to_multiple(size_bytes, page_size_bytes);
         // ? `size_bytes` was positive, so rounding wrapped
         if (aligned_size_bytes == 0) return {};
-        if (aligned_size_bytes % sizeof(value_type)) return {}; // ! Not a size multiple
+        // `deallocate` unmaps whole elements: a base page rounds a tail under one page back up,
+        // while a superpage rounds none.
+        if (page_size_bytes != ram_page_size() && aligned_size_bytes % sizeof(value_type)) return {};
         auto const mapping = freebsd_domain_allocate(aligned_size_bytes, page_size_bytes, memory_domain_id_);
         if (!mapping) return {};
         return {static_cast<value_type *>(mapping.ptr), aligned_size_bytes / sizeof(value_type), aligned_size_bytes,
@@ -713,6 +715,15 @@ inline status_t windows_enable_lock_memory_privilege() noexcept {
 #endif
 }
 
+/** Returns the minimum large-page size on Windows, or 0 where unsupported. */
+inline std::size_t windows_large_page_size() noexcept {
+#if FORKUNION_OS_WINDOWS_
+    return static_cast<std::size_t>(::GetLargePageMinimum());
+#else
+    return 0;
+#endif
+}
+
 /**
  *  @brief Allocates uninitialized memory placed on a specific NUMA @p memory_domain_id on Windows.
  *  @param[in] size_bytes Number of bytes to allocate.
@@ -734,9 +745,10 @@ inline void *windows_numa_allocate(std::size_t size_bytes, memory_domain_id_t me
     if (size_bytes == 0) return nullptr;
     DWORD allocation_type = MEM_RESERVE | MEM_COMMIT;
     if (large_pages) {
-        SIZE_T const large_page_bytes = ::GetLargePageMinimum();
+        std::size_t const large_page_bytes = windows_large_page_size();
         if (large_page_bytes == 0) return nullptr; // ! Large pages unsupported on this system
-        size_bytes = round_up_to_multiple(size_bytes, static_cast<std::size_t>(large_page_bytes));
+        size_bytes = round_up_to_multiple(size_bytes, large_page_bytes);
+        if (size_bytes == 0) return nullptr;
         allocation_type |= MEM_LARGE_PAGES;
     }
     return ::VirtualAllocExNuma(::GetCurrentProcess(), nullptr, size_bytes, allocation_type, PAGE_READWRITE,
@@ -852,7 +864,9 @@ struct windows_numa_allocator {
      *      commits base or large pages per @c large_pages.
      */
     allocation_result<value_type *, size_type> allocate_at_least(size_type size) noexcept {
-        size_type const page_size_bytes = default_page_size_ ? default_page_size_ : ram_page_size();
+        size_type const page_size_bytes =
+            large_pages_ ? windows_large_page_size() : (default_page_size_ ? default_page_size_ : ram_page_size());
+        if (page_size_bytes == 0) return {};
         size_type const size_bytes = bytes_for_elements(size, sizeof(value_type));
         if (size_bytes == 0) return {};
         size_type const aligned_size_bytes = round_up_to_multiple(size_bytes, page_size_bytes);
