@@ -1849,6 +1849,54 @@ static case_result_t test_allocator_frees_through_a_rebound_instance() noexcept 
     return {};
 }
 
+struct record_24_t {
+    std::uint64_t words[3];
+};
+
+/** Records dividing no page fit on base pages, and fall back to them from huge pages. */
+template <typename allocator_type_>
+static case_result_t test_allocator_handles_non_power_of_two_elements() noexcept {
+    using records_allocator_t = typename std::allocator_traits<allocator_type_>::template rebind_alloc<record_24_t>;
+    std::size_t const bytes = fu::ram_page_size();
+    allocator_type_ placing {fu::memory_domain_id_t {0}};
+    char *const block = placing.allocate(bytes);
+    if (!block) return case_result_t::skipped("the allocator places nothing on this machine");
+    placing.deallocate(block, bytes);
+
+    // One record fits a base page; 300'000 try 2 MB pages first, which no 24-byte multiple fills.
+    records_allocator_t allocator {fu::memory_domain_id_t {0}};
+    for (std::size_t const requested : {std::size_t {1}, std::size_t {300'000}}) {
+        auto const allocation = allocator.allocate_at_least(requested);
+        if (!expect_true(static_cast<bool>(allocation))) return {};
+        expect_true(allocation.count >= requested);
+        expect_equal(allocation.bytes, allocation.pages * allocation.bytes_per_page());
+        expect_equal(allocation.count, allocation.bytes / sizeof(record_24_t));
+        allocation.ptr[allocation.count - 1] = {};
+        allocator.deallocate(allocation.ptr, allocation.count);
+    }
+    return {};
+}
+
+/** Large-page allocations on Windows must report @c GetLargePageMinimum() page math. */
+static case_result_t test_windows_large_page_allocation_math() noexcept {
+    std::size_t const large_page_bytes = fu::windows_large_page_size();
+    if (large_page_bytes == 0) return case_result_t::skipped("large pages are refused on this machine");
+
+    if (fu::failed(fu::windows_enable_lock_memory_privilege()))
+        return case_result_t::skipped("large pages are refused on this machine");
+    fu::windows_numa_allocator<record_24_t> allocator {fu::memory_domain_id_t {0}, fu::ram_page_size(), true};
+    auto const allocation = allocator.allocate_at_least(1);
+    if (!allocation) return case_result_t::skipped("large pages are refused on this machine");
+
+    expect_equal(allocation.bytes_per_page(), large_page_bytes);
+    expect_equal(allocation.bytes % large_page_bytes, std::size_t {0});
+    expect_equal(allocation.pages, allocation.bytes / large_page_bytes);
+    expect_equal(allocation.count, allocation.bytes / sizeof(record_24_t));
+    allocation.ptr[0] = {};
+    allocator.deallocate(allocation.ptr, allocation.count);
+    return {};
+}
+
 /** @c dynamic_padded_array hands out its first object through @c data, and null while empty. */
 static case_result_t test_padded_array_data_tracks_live_objects() noexcept {
     using array_t = fu::dynamic_padded_array<std::size_t, fu::portable_aligned_allocator<std::size_t>>;
@@ -2766,6 +2814,11 @@ int main(int argc, char **argv) {
                   test_allocator_frees_through_a_rebound_instance<fu::portable_aligned_allocator_t>);
     run_test_case("test_allocator_frees_through_a_rebound_instance<fu::domain_allocator_t>",
                   test_allocator_frees_through_a_rebound_instance<fu::domain_allocator_t>);
+    run_test_case("test_allocator_handles_non_power_of_two_elements<fu::portable_aligned_allocator_t>",
+                  test_allocator_handles_non_power_of_two_elements<fu::portable_aligned_allocator_t>);
+    run_test_case("test_allocator_handles_non_power_of_two_elements<fu::domain_allocator_t>",
+                  test_allocator_handles_non_power_of_two_elements<fu::domain_allocator_t>);
+    run_test_case("test_windows_large_page_allocation_math", test_windows_large_page_allocation_math);
     run_test_case("test_padded_array_data_tracks_live_objects", test_padded_array_data_tracks_live_objects);
     run_test_case("test_replicated_array_gives_every_domain_a_copy", test_replicated_array_gives_every_domain_a_copy);
     run_test_case("test_sharded_array_round_trips_its_segments", test_sharded_array_round_trips_its_segments);
