@@ -4384,7 +4384,8 @@ inline std::uint8_t riscv64_lr_sc_swap_b(std::uint8_t *byte, std::uint8_t desire
 /**
  *  @brief @c std::atomic_ref over the RISC-V base A extension: one @c amo* per read-modify-write,
  *      @c x0 as the destination for the no-return forms, @c lr and @c sc loops for compare-exchange
- *      and byte exchanges, fences around the ordered loads & stores.
+ *      and byte exchanges, fences around the ordered loads & stores. The other byte and halfword
+ *      forms fall back to @ref standard_atomic_ref, as the A extension spells none of them.
  *  @sa capability_riscv64_atomic_k, the admitting bit; riscv64_zacas_atomic_ref, using @c amocas.
  */
 template <typename value_type_>
@@ -4425,20 +4426,21 @@ struct riscv64_atomic_ref {
     }
 
     value_type_ exchange(value_type_ desired, std::memory_order order = std::memory_order_seq_cst) const noexcept {
-        static_assert(sizeof(value_type_) != 2, "Zabha spells 16-bit exchange");
         word_t const word = std::bit_cast<word_t>(desired);
         if constexpr (sizeof(value_type_) == 1) return std::bit_cast<value_type_>(riscv64_lr_sc_swap_b(word_, word));
+        else if constexpr (sizeof(value_type_) == 2) return weaker_().exchange(desired, order);
         else if constexpr (sizeof(value_type_) == 4)
             return std::bit_cast<value_type_>(riscv64_amoswap_w(word_, word, order));
         else return std::bit_cast<value_type_>(riscv64_amoswap_d(word_, word, order));
     }
 
-    bool compare_exchange_strong(value_type_ &expected, value_type_ desired, std::memory_order,
-                                 std::memory_order) const noexcept {
-        static_assert(sizeof(value_type_) >= 4, "Zabha spells sub-word compare-exchange");
+    bool compare_exchange_strong(value_type_ &expected, value_type_ desired, std::memory_order success,
+                                 std::memory_order failure) const noexcept {
         word_t const wanted = std::bit_cast<word_t>(expected);
         word_t observed;
-        if constexpr (sizeof(value_type_) == 4)
+        if constexpr (sizeof(value_type_) < 4)
+            return weaker_().compare_exchange_strong(expected, desired, success, failure);
+        else if constexpr (sizeof(value_type_) == 4)
             observed = riscv64_lr_sc_cas_w(word_, wanted, std::bit_cast<word_t>(desired));
         else observed = riscv64_lr_sc_cas_d(word_, wanted, std::bit_cast<word_t>(desired));
         expected = std::bit_cast<value_type_>(observed);
@@ -4460,9 +4462,10 @@ struct riscv64_atomic_ref {
     value_type_ fetch_add(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
         requires an_atomic_integer<value_type_>
     {
-        static_assert(sizeof(value_type_) >= 4, "Zabha spells sub-word fetch-add");
         word_t const word = std::bit_cast<word_t>(operand);
-        if constexpr (sizeof(value_type_) == 4) return std::bit_cast<value_type_>(riscv64_amoadd_w(word_, word, order));
+        if constexpr (sizeof(value_type_) < 4) return weaker_().fetch_add(operand, order);
+        else if constexpr (sizeof(value_type_) == 4)
+            return std::bit_cast<value_type_>(riscv64_amoadd_w(word_, word, order));
         else return std::bit_cast<value_type_>(riscv64_amoadd_d(word_, word, order));
     }
     value_type_ fetch_sub(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
@@ -4474,35 +4477,39 @@ struct riscv64_atomic_ref {
     value_type_ fetch_and(value_type_ mask, std::memory_order order = std::memory_order_seq_cst) const noexcept
         requires an_atomic_integer<value_type_>
     {
-        static_assert(sizeof(value_type_) >= 4, "Zabha spells sub-word fetch-and");
         word_t const word = std::bit_cast<word_t>(mask);
-        if constexpr (sizeof(value_type_) == 4) return std::bit_cast<value_type_>(riscv64_amoand_w(word_, word, order));
+        if constexpr (sizeof(value_type_) < 4) return weaker_().fetch_and(mask, order);
+        else if constexpr (sizeof(value_type_) == 4)
+            return std::bit_cast<value_type_>(riscv64_amoand_w(word_, word, order));
         else return std::bit_cast<value_type_>(riscv64_amoand_d(word_, word, order));
     }
     value_type_ fetch_or(value_type_ bits, std::memory_order order = std::memory_order_seq_cst) const noexcept
         requires an_atomic_integer<value_type_>
     {
-        static_assert(sizeof(value_type_) >= 4, "Zabha spells sub-word fetch-or");
         word_t const word = std::bit_cast<word_t>(bits);
-        if constexpr (sizeof(value_type_) == 4) return std::bit_cast<value_type_>(riscv64_amoor_w(word_, word, order));
+        if constexpr (sizeof(value_type_) < 4) return weaker_().fetch_or(bits, order);
+        else if constexpr (sizeof(value_type_) == 4)
+            return std::bit_cast<value_type_>(riscv64_amoor_w(word_, word, order));
         else return std::bit_cast<value_type_>(riscv64_amoor_d(word_, word, order));
     }
     value_type_ fetch_xor(value_type_ bits, std::memory_order order = std::memory_order_seq_cst) const noexcept
         requires an_atomic_integer<value_type_>
     {
-        static_assert(sizeof(value_type_) >= 4, "Zabha spells sub-word fetch-xor");
         word_t const word = std::bit_cast<word_t>(bits);
-        if constexpr (sizeof(value_type_) == 4) return std::bit_cast<value_type_>(riscv64_amoxor_w(word_, word, order));
+        if constexpr (sizeof(value_type_) < 4) return weaker_().fetch_xor(bits, order);
+        else if constexpr (sizeof(value_type_) == 4)
+            return std::bit_cast<value_type_>(riscv64_amoxor_w(word_, word, order));
         else return std::bit_cast<value_type_>(riscv64_amoxor_d(word_, word, order));
     }
 
-    /** Native in the base A extension: @c amomax and @c amomaxu, @c amomin and @c amominu. */
+    /** Native in the base A extension for words: @c amomax and @c amomaxu, @c amomin and
+     *  @c amominu. */
     value_type_ fetch_max(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
         requires an_atomic_integer<value_type_>
     {
-        static_assert(sizeof(value_type_) >= 4, "Zabha spells sub-word maxima");
         word_t const bits = std::bit_cast<word_t>(operand);
-        if constexpr (std::numeric_limits<value_type_>::is_signed && sizeof(value_type_) == 4)
+        if constexpr (sizeof(value_type_) < 4) return weaker_().fetch_max(operand, order);
+        else if constexpr (std::numeric_limits<value_type_>::is_signed && sizeof(value_type_) == 4)
             return std::bit_cast<value_type_>(
                 riscv64_amomax_w(reinterpret_cast<std::int32_t *>(word_), signed_bits_(bits), order));
         else if constexpr (std::numeric_limits<value_type_>::is_signed)
@@ -4515,9 +4522,9 @@ struct riscv64_atomic_ref {
     value_type_ fetch_min(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
         requires an_atomic_integer<value_type_>
     {
-        static_assert(sizeof(value_type_) >= 4, "Zabha spells sub-word minima");
         word_t const bits = std::bit_cast<word_t>(operand);
-        if constexpr (std::numeric_limits<value_type_>::is_signed && sizeof(value_type_) == 4)
+        if constexpr (sizeof(value_type_) < 4) return weaker_().fetch_min(operand, order);
+        else if constexpr (std::numeric_limits<value_type_>::is_signed && sizeof(value_type_) == 4)
             return std::bit_cast<value_type_>(
                 riscv64_amomin_w(reinterpret_cast<std::int32_t *>(word_), signed_bits_(bits), order));
         else if constexpr (std::numeric_limits<value_type_>::is_signed)
@@ -4551,9 +4558,9 @@ struct riscv64_atomic_ref {
     void store_add(value_type_ operand, std::memory_order order = std::memory_order_release) const noexcept
         requires an_atomic_integer<value_type_>
     {
-        static_assert(sizeof(value_type_) >= 4, "Zabha spells sub-word no-return add");
         word_t const word = std::bit_cast<word_t>(operand);
-        if constexpr (sizeof(value_type_) == 4) riscv64_amoadd_w_x0(word_, word, order);
+        if constexpr (sizeof(value_type_) < 4) weaker_().store_add(operand, order);
+        else if constexpr (sizeof(value_type_) == 4) riscv64_amoadd_w_x0(word_, word, order);
         else riscv64_amoadd_d_x0(word_, word, order);
     }
     void store_sub(value_type_ operand, std::memory_order order = std::memory_order_release) const noexcept
@@ -4564,25 +4571,25 @@ struct riscv64_atomic_ref {
     void set_bits(value_type_ bits, std::memory_order order = std::memory_order_release) const noexcept
         requires an_atomic_integer<value_type_>
     {
-        static_assert(sizeof(value_type_) >= 4, "Zabha spells sub-word no-return set");
         word_t const word = std::bit_cast<word_t>(bits);
-        if constexpr (sizeof(value_type_) == 4) riscv64_amoor_w_x0(word_, word, order);
+        if constexpr (sizeof(value_type_) < 4) weaker_().set_bits(bits, order);
+        else if constexpr (sizeof(value_type_) == 4) riscv64_amoor_w_x0(word_, word, order);
         else riscv64_amoor_d_x0(word_, word, order);
     }
     void clear_bits(value_type_ bits, std::memory_order order = std::memory_order_release) const noexcept
         requires an_atomic_integer<value_type_>
     {
-        static_assert(sizeof(value_type_) >= 4, "Zabha spells sub-word no-return clear");
         word_t const mask = static_cast<word_t>(~std::bit_cast<word_t>(bits));
-        if constexpr (sizeof(value_type_) == 4) riscv64_amoand_w_x0(word_, mask, order);
+        if constexpr (sizeof(value_type_) < 4) weaker_().clear_bits(bits, order);
+        else if constexpr (sizeof(value_type_) == 4) riscv64_amoand_w_x0(word_, mask, order);
         else riscv64_amoand_d_x0(word_, mask, order);
     }
     void flip_bits(value_type_ bits, std::memory_order order = std::memory_order_release) const noexcept
         requires an_atomic_integer<value_type_>
     {
-        static_assert(sizeof(value_type_) >= 4, "Zabha spells sub-word no-return flip");
         word_t const word = std::bit_cast<word_t>(bits);
-        if constexpr (sizeof(value_type_) == 4) riscv64_amoxor_w_x0(word_, word, order);
+        if constexpr (sizeof(value_type_) < 4) weaker_().flip_bits(bits, order);
+        else if constexpr (sizeof(value_type_) == 4) riscv64_amoxor_w_x0(word_, word, order);
         else riscv64_amoxor_d_x0(word_, word, order);
     }
     bool fetch_test_and_set_bit(unsigned bit, std::memory_order order = std::memory_order_seq_cst) const noexcept
@@ -4606,9 +4613,9 @@ struct riscv64_atomic_ref {
     void store_max(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
         requires an_atomic_integer<value_type_>
     {
-        static_assert(sizeof(value_type_) >= 4, "Zabha spells sub-word no-return maxima");
         word_t const bits = std::bit_cast<word_t>(operand);
-        if constexpr (std::numeric_limits<value_type_>::is_signed && sizeof(value_type_) == 4)
+        if constexpr (sizeof(value_type_) < 4) weaker_().store_max(operand, order);
+        else if constexpr (std::numeric_limits<value_type_>::is_signed && sizeof(value_type_) == 4)
             riscv64_amomax_w_x0(reinterpret_cast<std::int32_t *>(word_), signed_bits_(bits), order);
         else if constexpr (std::numeric_limits<value_type_>::is_signed)
             riscv64_amomax_d_x0(reinterpret_cast<std::int64_t *>(word_), signed_bits_(bits), order);
@@ -4618,9 +4625,9 @@ struct riscv64_atomic_ref {
     void store_min(value_type_ operand, std::memory_order order = std::memory_order_seq_cst) const noexcept
         requires an_atomic_integer<value_type_>
     {
-        static_assert(sizeof(value_type_) >= 4, "Zabha spells sub-word no-return minima");
         word_t const bits = std::bit_cast<word_t>(operand);
-        if constexpr (std::numeric_limits<value_type_>::is_signed && sizeof(value_type_) == 4)
+        if constexpr (sizeof(value_type_) < 4) weaker_().store_min(operand, order);
+        else if constexpr (std::numeric_limits<value_type_>::is_signed && sizeof(value_type_) == 4)
             riscv64_amomin_w_x0(reinterpret_cast<std::int32_t *>(word_), signed_bits_(bits), order);
         else if constexpr (std::numeric_limits<value_type_>::is_signed)
             riscv64_amomin_d_x0(reinterpret_cast<std::int64_t *>(word_), signed_bits_(bits), order);
@@ -4675,6 +4682,12 @@ struct riscv64_atomic_ref {
 
   private:
     word_t *word_;
+
+    /** The compiler's own masked-word sequences, for the byte and halfword forms the A extension
+     *  lacks. */
+    standard_atomic_ref<value_type_> weaker_() const noexcept {
+        return standard_atomic_ref<value_type_>(*reinterpret_cast<value_type_ *>(word_));
+    }
 
     /** The same word as integers, for floats ordered through their bits. */
     riscv64_atomic_ref<signed_word_t> signed_word_() const noexcept {
@@ -4778,12 +4791,13 @@ struct riscv64_zacas_atomic_ref {
         return weaker_().exchange(desired, order);
     }
 
-    bool compare_exchange_strong(value_type_ &expected, value_type_ desired, std::memory_order,
-                                 std::memory_order) const noexcept {
-        static_assert(sizeof(value_type_) >= 4, "Byte and halfword compare-exchange need Zabha");
+    bool compare_exchange_strong(value_type_ &expected, value_type_ desired, std::memory_order success,
+                                 std::memory_order failure) const noexcept {
         word_t const wanted = std::bit_cast<word_t>(expected);
         word_t observed;
-        if constexpr (sizeof(value_type_) == 4)
+        if constexpr (sizeof(value_type_) < 4)
+            return weaker_().compare_exchange_strong(expected, desired, success, failure);
+        else if constexpr (sizeof(value_type_) == 4)
             observed = riscv64_amocas_w(word_, wanted, std::bit_cast<word_t>(desired));
         else observed = riscv64_amocas_d(word_, wanted, std::bit_cast<word_t>(desired));
         expected = std::bit_cast<value_type_>(observed);

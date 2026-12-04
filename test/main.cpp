@@ -2608,12 +2608,16 @@ int main(int argc, char **argv) {
                                                      std::uint32_t, std::uint64_t>);
 #endif
 #if FORKUNION_TARGET_RISCV64_ATOMIC
-    run_test_case("test_atomic_ref_keeps_its_contract<fu::riscv64_atomic_ref, std::uint32_t, std::uint64_t>",
-                  test_atomic_ref_keeps_its_contract<fu::riscv64_atomic_ref, std::uint32_t, std::uint64_t>);
+    run_test_case("test_atomic_ref_keeps_its_contract<fu::riscv64_atomic_ref, std::uint8_t, std::uint16_t, " //
+                  "std::uint32_t, std::uint64_t>",
+                  test_atomic_ref_keeps_its_contract<fu::riscv64_atomic_ref, std::uint8_t, std::uint16_t, std::uint32_t,
+                                                     std::uint64_t>);
 #endif
 #if FORKUNION_TARGET_RISCV64_ZACAS
-    run_test_case("test_atomic_ref_keeps_its_contract<fu::riscv64_zacas_atomic_ref, std::uint32_t, std::uint64_t>",
-                  test_atomic_ref_keeps_its_contract<fu::riscv64_zacas_atomic_ref, std::uint32_t, std::uint64_t>);
+    run_test_case("test_atomic_ref_keeps_its_contract<fu::riscv64_zacas_atomic_ref, std::uint8_t, std::uint16_t, " //
+                  "std::uint32_t, std::uint64_t>",
+                  test_atomic_ref_keeps_its_contract<fu::riscv64_zacas_atomic_ref, std::uint8_t, std::uint16_t,
+                                                     std::uint32_t, std::uint64_t>);
 #endif
 #if FORKUNION_TARGET_RISCV64_ZABHA
     run_test_case("test_atomic_ref_keeps_its_contract<fu::riscv64_zabha_atomic_ref, std::uint8_t, std::uint16_t, " //
