@@ -9,9 +9,10 @@
 #include <stdio.h>  // `printf`, `fprintf`, `snprintf`
 #include <stdlib.h> // `EXIT_FAILURE`, `getenv`, `strtoull`
 #include <string.h> // `memset`, `strlen`, `strcmp`
-#include <time.h>   // `time`, `clock`
+#include <time.h>   // `timespec_get`
 
 #include <unistd.h> // `write`, `STDERR_FILENO`
+#include <sched.h>  // `sched_yield`
 
 #include <inttypes.h>  // `PRIu64`
 #include <stdatomic.h> // `atomic_size_t`, `atomic_fetch_add`
@@ -82,7 +83,11 @@ static inline uint64_t read_seed_setting(int argc, char **argv, char const *vari
     char const *text = setting_text(argc, argv, variable, flag);
     char *end = NULL;
     if (!text) return 42;
-    if (strcmp(text, "random") == 0) return split_mix_bits((uint64_t)time(NULL) ^ (uint64_t)clock());
+    if (strcmp(text, "random") == 0) {
+        struct timespec now;
+        timespec_get(&now, TIME_UTC);
+        return split_mix_bits((uint64_t)now.tv_sec ^ (uint64_t)now.tv_nsec);
+    }
     uint64_t const seed = (uint64_t)strtoull(text, &end, 10);
     if (*end != '\0' || *text == '-') exit_unparsed(variable, text, "an unsigned integer or random");
     return seed;
@@ -339,7 +344,7 @@ static void test_generation_polling_on_an_exclusive_pool(fu_capabilities_t mask)
 
             // Polling before join is the caller-exclusive pattern: no caller slice is owed.
             fu_bool_t complete = exclusivities[e] == fu_caller_inclusive_k;
-            while (!complete && fu_pool_is_complete(pool, generation, &complete) == fu_success_k) {}
+            while (!complete && fu_pool_is_complete(pool, generation, &complete) == fu_success_k) sched_yield();
             fu_pool_unsafe_join(pool, generation);
             for (size_t i = 0; i < threads_count; ++i) expect_(atomic_load(&visits[i]) == dispatch + 1);
         }
@@ -696,7 +701,7 @@ static void test_forks_from_thread_zero(fu_capabilities_t mask) {
     struct nested_context_t context = {.pool = pool, .visited = visited, .counter = 0, .inner_counter = 0, .status = 0};
     fu_generation_t generation = 0;
     if (expect_(fu_pool_unsafe_for_threads(pool, run_call_on_thread_zero, &context, &generation) == fu_success_k)) {
-        while (atomic_load_explicit(&context.status, memory_order_acquire) == 0) {}
+        while (atomic_load_explicit(&context.status, memory_order_acquire) == 0) sched_yield();
         fu_pool_unsafe_join(pool, 0);
         expect_(atomic_load(&context.counter) == default_parallel_tasks_k);
         expect_(contains_iota(visited, default_parallel_tasks_k));

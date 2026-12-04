@@ -170,12 +170,13 @@
  *  @brief Do several threads see one address space, so atomics and parks mean anything?
  *  @note Always true where a kernel schedules the threads. On WebAssembly it is a build-time
  *      choice: @c -pthread gives each worker its own Web Worker over shared memory; without it, one
- *      thread means @c std::atomic degenerates to plain loads, with nothing to contend.
+ *      thread means @c std::atomic degenerates to plain loads, with nothing to contend. WASI
+ *      Preview 3 cooperative threads share one address space without WebAssembly shared memory.
  */
 #if !defined(FORKUNION_WITH_SHARED_MEMORY)
 #if !FORKUNION_ARCH_WASM_
 #define FORKUNION_WITH_SHARED_MEMORY 1
-#elif defined(__EMSCRIPTEN_PTHREADS__) || defined(_REENTRANT)
+#elif defined(__EMSCRIPTEN_PTHREADS__) || defined(_REENTRANT) || defined(__wasm_libcall_thread_context__)
 #define FORKUNION_WITH_SHARED_MEMORY 1
 #else
 #define FORKUNION_WITH_SHARED_MEMORY 0
@@ -614,7 +615,7 @@
 #endif
 #endif
 #if !defined(FORKUNION_TARGET_WASM_WAIT)
-#if FORKUNION_ARCH_WASM_ && defined(__wasm_atomics__)
+#if FORKUNION_ARCH_WASM_ && defined(__wasm_atomics__) && !defined(__wasm_libcall_thread_context__)
 #define FORKUNION_TARGET_WASM_WAIT 1
 #else
 #define FORKUNION_TARGET_WASM_WAIT 0

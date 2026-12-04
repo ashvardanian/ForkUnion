@@ -214,7 +214,7 @@ struct pool_type_tag {
 /** Whether every capability bit the @p yield_type_, @p atomic_ref_template_ and @p hints_type_
  *  declare is in @p bits. */
 template <typename yield_type_, template <typename> class atomic_ref_template_, typename hints_type_>
-static bool selects(fu::capabilities_t const bits) noexcept {
+[[maybe_unused]] static bool selects(fu::capabilities_t const bits) noexcept {
     auto const required =
         yield_type_::capability_k | atomic_ref_template_<std::size_t>::capabilities_k | hints_type_::capability_k;
     return (bits & required) == static_cast<fu::capabilities_t>(required);

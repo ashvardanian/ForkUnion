@@ -18,7 +18,7 @@ namespace forkunion {
 #pragma region Thread Identity
 
 /**
- *  @brief The kernel's own identifier for the calling thread, or 0 where there is none.
+ *  @brief The calling thread's identifier, or 1 for the sole thread of a threadless build.
  *  @sa pinned_thread_t::id, which caches it so other threads can read it.
  *
  *  Linux calls it a @c pid_t and hands it out through @c gettid. Darwin has no @c gettid at all,
@@ -39,8 +39,11 @@ inline std::uint64_t current_thread_id() noexcept {
 #elif FORKUNION_OS_FREEBSD_
     // The kernel's lwpid, which is what `rtprio_thread` addresses; distinct from the `pthread_t`.
     return static_cast<std::uint64_t>(::pthread_getthreadid_np());
+#elif FORKUNION_ARCH_WASM_ && FORKUNION_WITH_OS_THREADS
+    // WebAssembly threads have no kernel id, but each `pthread_t` still names one thread.
+    return static_cast<std::uint64_t>(reinterpret_cast<std::uintptr_t>(::pthread_self()));
 #else
-    return 0;
+    return 1;
 #endif
 }
 

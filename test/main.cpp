@@ -14,7 +14,6 @@
 #include <cctype>  // `std::tolower`
 #include <cerrno>  // `errno`, `EINTR`, `ETIMEDOUT`
 #include <cmath>   // `std::llround`, `std::isfinite`
-#include <csignal> // `std::signal`, `std::raise`
 #include <cstddef> // `std::ptrdiff_t`
 #include <cstdint> // `std::uint_least32_t`
 #include <cstdio>  // `std::printf`, `std::fprintf`, `std::fputc`
@@ -43,6 +42,7 @@
 
 /*  @c backtrace is glibc or Apple only; Bionic, FreeBSD and musl ship `<execinfo.h>` without it. */
 #if FORKUNION_OS_POSIX_
+#include <csignal>        // `std::signal`, `std::raise`
 #include <sys/resource.h> // `::getrusage`
 #include <unistd.h>       // `::write`, `STDERR_FILENO`
 #if (FORKUNION_HAS_GLIBC_ || FORKUNION_OS_APPLE_) && __has_include(<execinfo.h>)
@@ -489,8 +489,10 @@ inline int finish_test_run() noexcept {
 
 #pragma endregion Shared Run
 
+#if FORKUNION_OS_POSIX_ || FORKUNION_OS_WINDOWS_
+
 /** Writes @p text to stderr without stdio, whose lock the crashing thread may hold. */
-static void write_to_stderr_([[maybe_unused]] std::string_view text) noexcept {
+static void write_to_stderr_(std::string_view text) noexcept {
 #if FORKUNION_OS_WINDOWS_
     DWORD written = 0;
     ::WriteFile(::GetStdHandle(STD_ERROR_HANDLE), text.data(), static_cast<DWORD>(text.size()), &written, nullptr);
@@ -507,6 +509,8 @@ static void write_crash_banner_(std::string_view what) noexcept {
     write_to_stderr_(test_run.current_case ? test_run.current_case : "none");
     write_to_stderr_("' - backtrace follows ***\n");
 }
+
+#endif // FORKUNION_OS_POSIX_ || FORKUNION_OS_WINDOWS_
 
 #if FORKUNION_OS_POSIX_
 
