@@ -107,8 +107,16 @@
     {
       "name": "android_arm64",
       "inherits": "cross",
-      "displayName": "Whichever ABI the Android NDK r28+ toolchain file names, compile only",
-      "toolchainFile": "$env{CMAKE_TOOLCHAIN_FILE}"
+      "displayName": "Android ARM64 through the NDK r28+ toolchain file, compile only",
+      "toolchainFile": "$env{CMAKE_TOOLCHAIN_FILE}",
+      "cacheVariables": { "ANDROID_ABI": "arm64-v8a", "ANDROID_PLATFORM": "android-28" }
+    },
+    {
+      "name": "android_armv7",
+      "inherits": "cross",
+      "displayName": "Android ARMv7 through the NDK r28+ toolchain file, compile only",
+      "toolchainFile": "$env{CMAKE_TOOLCHAIN_FILE}",
+      "cacheVariables": { "ANDROID_ABI": "armeabi-v7a", "ANDROID_PLATFORM": "android-28" }
     },
     {
       "name": "wasm32_emscripten",
@@ -123,9 +131,21 @@
       "cacheVariables": { "CMAKE_CROSSCOMPILING_EMULATOR": "node" }
     },
     {
+      "name": "wasm32_wasi",
+      "inherits": "cross",
+      "displayName": "WebAssembly 32-bit under WASI",
+      "toolchainFile": "${sourceDir}/cmake/toolchain-wasm32-wasi.cmake"
+    },
+    {
       "name": "wasm32_wasi_threads",
       "inherits": "cross",
       "toolchainFile": "${sourceDir}/cmake/toolchain-wasm32-wasi-threads.cmake"
+    },
+    {
+      "name": "wasm32_wasip3_coop",
+      "inherits": "cross",
+      "displayName": "WebAssembly 32-bit under WASI Preview 3 cooperative threads",
+      "toolchainFile": "${sourceDir}/cmake/toolchain-wasm32-wasip3-coop.cmake"
     },
     {
       "name": "ios",
@@ -247,6 +267,11 @@
       "targets": ["forkunion_test", "forkunion_test_c11"]
     },
     {
+      "name": "android_armv7",
+      "configurePreset": "android_armv7",
+      "targets": ["forkunion_test", "forkunion_test_c11"]
+    },
+    {
       "name": "wasm32_emscripten",
       "configurePreset": "wasm32_emscripten",
       "targets": ["forkunion_test", "forkunion_test_c11"]
@@ -257,8 +282,18 @@
       "targets": ["forkunion_test", "forkunion_test_c11"]
     },
     {
+      "name": "wasm32_wasi",
+      "configurePreset": "wasm32_wasi",
+      "targets": ["forkunion_test", "forkunion_test_c11"]
+    },
+    {
       "name": "wasm32_wasi_threads",
       "configurePreset": "wasm32_wasi_threads",
+      "targets": ["forkunion_test", "forkunion_test_c11"]
+    },
+    {
+      "name": "wasm32_wasip3_coop",
+      "configurePreset": "wasm32_wasip3_coop",
       "targets": ["forkunion_test", "forkunion_test_c11"]
     },
     { "name": "ios", "configurePreset": "ios", "targets": ["forkunion_test", "forkunion_static"] },
@@ -332,9 +367,21 @@
       "filter": { "include": { "name": "^forkunion_test(_c11)?$" } }
     },
     {
+      "name": "wasm32_wasi",
+      "inherits": "cross",
+      "configurePreset": "wasm32_wasi",
+      "filter": { "include": { "name": "^forkunion_test_c11$" } }
+    },
+    {
       "name": "wasm32_wasi_threads",
       "inherits": "cross",
       "configurePreset": "wasm32_wasi_threads",
+      "filter": { "include": { "name": "^forkunion_test(_c11)?$" } }
+    },
+    {
+      "name": "wasm32_wasip3_coop",
+      "inherits": "cross",
+      "configurePreset": "wasm32_wasip3_coop",
       "filter": { "include": { "name": "^forkunion_test(_c11)?$" } }
     }
   ],
@@ -372,11 +419,27 @@
       ]
     },
     {
+      "name": "wasm32_wasi",
+      "steps": [
+        { "type": "configure", "name": "wasm32_wasi" },
+        { "type": "build", "name": "wasm32_wasi" },
+        { "type": "test", "name": "wasm32_wasi" }
+      ]
+    },
+    {
       "name": "wasm32_wasi_threads",
       "steps": [
         { "type": "configure", "name": "wasm32_wasi_threads" },
         { "type": "build", "name": "wasm32_wasi_threads" },
         { "type": "test", "name": "wasm32_wasi_threads" }
+      ]
+    },
+    {
+      "name": "wasm32_wasip3_coop",
+      "steps": [
+        { "type": "configure", "name": "wasm32_wasip3_coop" },
+        { "type": "build", "name": "wasm32_wasip3_coop" },
+        { "type": "test", "name": "wasm32_wasip3_coop" }
       ]
     }
   ]

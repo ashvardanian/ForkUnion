@@ -28,5 +28,10 @@ string(APPEND CMAKE_CXX_FLAGS " -fno-exceptions")
 # A shared memory stops at its initial size unless given a ceiling, and every spawned thread allocates its stack there.
 string(APPEND CMAKE_EXE_LINKER_FLAGS " -Wl,--max-memory=2147483648")
 
-find_program(FORKUNION_WASMTIME_ wasmtime REQUIRED PATHS "$ENV{HOME}/.wasmtime/bin")
+# Wasmtime past 46 dropped WASI threads, so an LTS build named `wasmtime-threads` wins over a newer `wasmtime`.
+find_program(
+    FORKUNION_WASMTIME_
+    NAMES wasmtime-threads wasmtime
+    PATHS "$ENV{HOME}/.wasmtime/bin" REQUIRED
+)
 set(CMAKE_CROSSCOMPILING_EMULATOR "${FORKUNION_WASMTIME_};run;-W;threads=y;-S;threads=y,inherit-env=y")
