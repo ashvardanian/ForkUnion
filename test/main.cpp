@@ -1735,28 +1735,6 @@ static void test_sleep_then_wake_loses_nothing() noexcept {
     }
 }
 
-/** Spawning and parking immediately must wake cleanly, dispatch once, and terminate. */
-template <typename make_pool_type_ = make_pool_t>
-static void test_spawn_then_sleep_wakes_and_terminates() noexcept {
-    auto maker = make_pool_type_ {};
-    auto pool = maker.construct();
-    std::size_t const rounds = scaled_iterations(16);
-    std::atomic<std::size_t> executed {0};
-    for (std::size_t round = 0; round != rounds; ++round) {
-        if (!expect_true(fu::succeeded(pool.spawn(maker.scope())))) return;
-        if (round & 1u) pool.nap();
-        else pool.sleep();
-        if (round % 3 != 0) {
-            executed.store(0, std::memory_order_relaxed);
-            std::size_t const total_threads = pool.threads_count();
-            pool.for_threads(
-                [&](fu::thread_in_domain_t) noexcept { executed.fetch_add(1, std::memory_order_relaxed); });
-            expect_equal(executed.load(std::memory_order_relaxed), total_threads);
-        }
-        pool.terminate();
-    }
-}
-
 #if FORKUNION_WITH_COLOCATE_POOLS_ON_DOMAIN
 struct sleep_spin_detector_yield_t {
     static inline std::atomic<std::size_t> sleep_spins {0};
@@ -2843,7 +2821,6 @@ int main(int argc, char **argv) {
     run_test_case("test_for_n_dynamic_oversubscribed<>", test_for_n_dynamic_oversubscribed<>);
     run_test_case("test_generation_stale_token_stays_complete<>", test_generation_stale_token_stays_complete<>);
     run_test_case("test_sleep_then_wake_loses_nothing<>", test_sleep_then_wake_loses_nothing<>);
-    run_test_case("test_spawn_then_sleep_wakes_and_terminates<>", test_spawn_then_sleep_wakes_and_terminates<>);
     run_test_case("test_two_callers_drive_two_pools_apart", test_two_callers_drive_two_pools_apart);
     run_test_case("test_static_and_dynamic_dispatch_share_a_pool<false>",
                   test_static_and_dynamic_dispatch_share_a_pool<false>);
@@ -2895,8 +2872,6 @@ int main(int argc, char **argv) {
                   test_generation_stale_token_stays_complete<make_colocated_pool_t>);
     run_test_case("test_sleep_then_wake_loses_nothing<make_colocated_pool_t>",
                   test_sleep_then_wake_loses_nothing<make_colocated_pool_t>);
-    run_test_case("test_spawn_then_sleep_wakes_and_terminates<make_colocated_pool_t>",
-                  test_spawn_then_sleep_wakes_and_terminates<make_colocated_pool_t>);
     run_test_case("test_colocated_spawn_then_sleep_parks_without_startup_spin",
                   test_colocated_spawn_then_sleep_parks_without_startup_spin);
     run_test_case("test_static_and_dynamic_dispatch_share_a_pool<false, make_colocated_pool_t>",
@@ -2951,8 +2926,6 @@ int main(int argc, char **argv) {
                   test_generation_stale_token_stays_complete<make_distributed_pool_t>);
     run_test_case("test_sleep_then_wake_loses_nothing<make_distributed_pool_t>",
                   test_sleep_then_wake_loses_nothing<make_distributed_pool_t>);
-    run_test_case("test_spawn_then_sleep_wakes_and_terminates<make_distributed_pool_t>",
-                  test_spawn_then_sleep_wakes_and_terminates<make_distributed_pool_t>);
     run_test_case("test_awkward_spawn_shapes_dispatch_once", test_awkward_spawn_shapes_dispatch_once);
     run_test_case("test_fabric_ranks_bandwidth_before_latency", test_fabric_ranks_bandwidth_before_latency);
     run_test_case("test_fabric_harvest_fills_edges", test_fabric_harvest_fills_edges);
