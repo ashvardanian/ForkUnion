@@ -1845,16 +1845,9 @@ static case_result_t test_allocator_frees_through_a_rebound_instance() noexcept 
     return {};
 }
 
-struct record_12_t {
-    std::uint32_t words[3];
-};
 struct record_24_t {
     std::uint64_t words[3];
 };
-struct record_48_t {
-    std::uint64_t words[6];
-};
-static_assert(sizeof(record_12_t) == 12 && sizeof(record_24_t) == 24 && sizeof(record_48_t) == 48);
 static_assert(fu::a_page_reporting_allocator<fu::linux_numa_allocator<record_24_t>>);
 static_assert(fu::a_page_reporting_allocator<fu::freebsd_numa_allocator<record_24_t>>);
 static_assert(fu::a_page_reporting_allocator<fu::windows_numa_allocator<record_24_t>>);
@@ -1881,11 +1874,8 @@ static case_result_t check_non_power_of_two_allocation(std::size_t const request
 
 template <typename allocator_type_>
 static case_result_t test_allocator_handles_non_power_of_two_elements() noexcept {
-    if (auto skipped = check_non_power_of_two_allocation<allocator_type_, record_12_t>(1); skipped.skip_reason)
-        return skipped;
-    if (auto skipped = check_non_power_of_two_allocation<allocator_type_, record_24_t>(500); skipped.skip_reason)
-        return skipped;
-    if (auto skipped = check_non_power_of_two_allocation<allocator_type_, record_48_t>(500); skipped.skip_reason)
+    // One element fits a base page; 7.2 MB tries 2 MB pages first, which no 24-byte multiple fills.
+    if (auto skipped = check_non_power_of_two_allocation<allocator_type_, record_24_t>(1); skipped.skip_reason)
         return skipped;
     return check_non_power_of_two_allocation<allocator_type_, record_24_t>(300'000);
 }

@@ -146,8 +146,9 @@ struct linux_numa_allocator {
         // ? `size_bytes` was positive, so rounding wrapped
         if (aligned_size_bytes == 0) return {};
 
-        // Base-page `munmap` rounds up; huge pages require exact element multiples.
-        if (page_size_bytes != ram_page_size() && aligned_size_bytes % sizeof(value_type)) return {};
+        // `deallocate` unmaps whole elements: a base page rounds a tail under one page back up, a huge page none.
+        size_type const tail_bytes = aligned_size_bytes % sizeof(value_type);
+        if (tail_bytes && (page_size_bytes != ram_page_size() || tail_bytes >= page_size_bytes)) return {};
         void *result_ptr = linux_numa_allocate(aligned_size_bytes, page_size_bytes, memory_domain_id_);
         if (!result_ptr) return {}; // ! Allocation failed
         size_type const pages_count = aligned_size_bytes / page_size_bytes;
@@ -518,8 +519,9 @@ struct freebsd_numa_allocator {
         size_type const aligned_size_bytes = round_up_to_multiple(size_bytes, page_size_bytes);
         // ? `size_bytes` was positive, so rounding wrapped
         if (aligned_size_bytes == 0) return {};
-        // Base-page `munmap` rounds up; superpages require exact element multiples.
-        if (page_size_bytes != ram_page_size() && aligned_size_bytes % sizeof(value_type)) return {};
+        // `deallocate` unmaps whole elements: a base page rounds a tail under one page back up, a superpage none.
+        size_type const tail_bytes = aligned_size_bytes % sizeof(value_type);
+        if (tail_bytes && (page_size_bytes != ram_page_size() || tail_bytes >= page_size_bytes)) return {};
         auto const mapping = freebsd_domain_allocate(aligned_size_bytes, page_size_bytes, memory_domain_id_);
         if (!mapping) return {};
         return {static_cast<value_type *>(mapping.ptr), aligned_size_bytes / sizeof(value_type), aligned_size_bytes,
