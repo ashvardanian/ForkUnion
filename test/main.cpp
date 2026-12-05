@@ -1735,6 +1735,37 @@ static void test_sleep_then_wake_loses_nothing() noexcept {
     }
 }
 
+#if FORKUNION_WITH_COLOCATE_POOLS_ON_DOMAIN
+struct sleep_spin_detector_yield_t {
+    static inline std::atomic<std::size_t> sleep_spins {0};
+
+    template <typename watched_type_, typename value_type_, typename thread_index_type_,
+              typename bound_type_ = fu::wait_capped_t>
+    void operator()(watched_type_ const &, value_type_ observed, thread_index_type_, bound_type_ = {}) const noexcept {
+        if constexpr (std::is_same_v<value_type_, fu::mood_t>) {
+            if (observed == fu::mood_t::sleep_k) sleep_spins.fetch_add(1, std::memory_order_relaxed);
+        }
+        std::this_thread::yield();
+    }
+};
+
+/** Workers of a spawned @c colocated_pool must never busy-spin on @c sleep_k in a startup gate. */
+static void test_colocated_spawn_then_sleep_parks_without_startup_spin() noexcept {
+    if (!fu::os_waits_on_words_k) return;
+    sleep_spin_detector_yield_t::sleep_spins.store(0, std::memory_order_relaxed);
+    fu::colocated_pool<sleep_spin_detector_yield_t> pool("forkunion");
+    fu::compute_domain_t const domain = machine_topology().compute_domain_at(fu::compute_domain_index_t {});
+    std::size_t const rounds = scaled_iterations(16);
+    for (std::size_t round = 0; round != rounds; ++round) {
+        if (!expect_true(fu::succeeded(pool.spawn(domain)))) return;
+        pool.sleep();
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        pool.terminate();
+    }
+    expect_equal(sleep_spin_detector_yield_t::sleep_spins.load(std::memory_order_relaxed), std::size_t {0});
+}
+#endif
+
 /** Combines static and dynamic loads over the same pool, with and without resetting. */
 template <bool should_restart_, typename make_pool_type_ = make_pool_t>
 static void test_static_and_dynamic_dispatch_share_a_pool() noexcept {
@@ -2841,6 +2872,8 @@ int main(int argc, char **argv) {
                   test_generation_stale_token_stays_complete<make_colocated_pool_t>);
     run_test_case("test_sleep_then_wake_loses_nothing<make_colocated_pool_t>",
                   test_sleep_then_wake_loses_nothing<make_colocated_pool_t>);
+    run_test_case("test_colocated_spawn_then_sleep_parks_without_startup_spin",
+                  test_colocated_spawn_then_sleep_parks_without_startup_spin);
     run_test_case("test_static_and_dynamic_dispatch_share_a_pool<false, make_colocated_pool_t>",
                   test_static_and_dynamic_dispatch_share_a_pool<false, make_colocated_pool_t>);
     run_test_case("test_static_and_dynamic_dispatch_share_a_pool<true, make_colocated_pool_t>",
