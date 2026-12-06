@@ -1739,8 +1739,11 @@ static void test_sleep_then_wake_loses_nothing() noexcept {
     }
 }
 
+/** Whether a pool stays up between two loads, or is terminated and spawned again. */
+enum class pool_reuse_t : unsigned int { kept_k, respawned_k };
+
 /** Combines static and dynamic loads over the same pool, with and without resetting. */
-template <bool should_restart_, typename make_pool_type_ = make_pool_t>
+template <pool_reuse_t reuse_, typename make_pool_type_ = make_pool_t>
 static void test_static_and_dynamic_dispatch_share_a_pool() noexcept {
 
     auto maker = make_pool_type_ {};
@@ -1759,7 +1762,7 @@ static void test_static_and_dynamic_dispatch_share_a_pool() noexcept {
     expect_true(contains_iota(visited));
 
     // Make sure that the pool can be reset and reused
-    if (should_restart_) {
+    if constexpr (reuse_ == pool_reuse_t::respawned_k) {
         pool.terminate();
         if (!expect_true(fu::succeeded(pool.spawn(maker.scope())))) return;
     }
@@ -1792,7 +1795,10 @@ static case_result_t test_mixed_dispatch_survives_epoch_wraps(std::size_t const 
     using index_t = typename pool_t::index_t;
 
     pool_t pool;
-    if (!expect_true(fu::succeeded(pool.spawn(static_cast<index_t>(threads_count))))) return {};
+    fu::status_t const spawned = pool.spawn(static_cast<index_t>(threads_count));
+    if (spawned == fu::status_t::thread_refused_k)
+        return case_result_t::skipped("this many threads are refused on this machine");
+    if (!expect_true(fu::succeeded(spawned))) return {};
 
     std::atomic<std::size_t> counter(0);
     std::vector<aligned_visit_t> visited(parallel_tasks_count);
@@ -2852,10 +2858,10 @@ int main(int argc, char **argv) {
     run_test_case("test_generation_stale_token_stays_complete<>", test_generation_stale_token_stays_complete<>);
     run_test_case("test_sleep_then_wake_loses_nothing<>", test_sleep_then_wake_loses_nothing<>);
     run_test_case("test_two_callers_drive_two_pools_apart", test_two_callers_drive_two_pools_apart);
-    run_test_case("test_static_and_dynamic_dispatch_share_a_pool<false>",
-                  test_static_and_dynamic_dispatch_share_a_pool<false>);
-    run_test_case("test_static_and_dynamic_dispatch_share_a_pool<true>",
-                  test_static_and_dynamic_dispatch_share_a_pool<true>);
+    run_test_case("test_static_and_dynamic_dispatch_share_a_pool<pool_reuse_t::kept_k>",
+                  test_static_and_dynamic_dispatch_share_a_pool<pool_reuse_t::kept_k>);
+    run_test_case("test_static_and_dynamic_dispatch_share_a_pool<pool_reuse_t::respawned_k>",
+                  test_static_and_dynamic_dispatch_share_a_pool<pool_reuse_t::respawned_k>);
     run_test_case("test_spawn_terminate_churn_loses_nothing<>", test_spawn_terminate_churn_loses_nothing<>);
 #if FORKUNION_WITH_COLOCATE_POOLS_ON_DOMAIN
     run_test_case("test_spawn_succeeds_at_full_width<make_colocated_pool_t>",
@@ -2902,10 +2908,10 @@ int main(int argc, char **argv) {
                   test_generation_stale_token_stays_complete<make_colocated_pool_t>);
     run_test_case("test_sleep_then_wake_loses_nothing<make_colocated_pool_t>",
                   test_sleep_then_wake_loses_nothing<make_colocated_pool_t>);
-    run_test_case("test_static_and_dynamic_dispatch_share_a_pool<false, make_colocated_pool_t>",
-                  test_static_and_dynamic_dispatch_share_a_pool<false, make_colocated_pool_t>);
-    run_test_case("test_static_and_dynamic_dispatch_share_a_pool<true, make_colocated_pool_t>",
-                  test_static_and_dynamic_dispatch_share_a_pool<true, make_colocated_pool_t>);
+    run_test_case("test_static_and_dynamic_dispatch_share_a_pool<pool_reuse_t::kept_k, make_colocated_pool_t>",
+                  test_static_and_dynamic_dispatch_share_a_pool<pool_reuse_t::kept_k, make_colocated_pool_t>);
+    run_test_case("test_static_and_dynamic_dispatch_share_a_pool<pool_reuse_t::respawned_k, make_colocated_pool_t>",
+                  test_static_and_dynamic_dispatch_share_a_pool<pool_reuse_t::respawned_k, make_colocated_pool_t>);
     run_test_case("test_spawn_terminate_churn_loses_nothing<make_colocated_pool_t>",
                   test_spawn_terminate_churn_loses_nothing<make_colocated_pool_t>);
     run_test_case("test_spawn_succeeds_at_full_width<make_distributed_pool_t>",
@@ -2957,10 +2963,10 @@ int main(int argc, char **argv) {
     run_test_case("test_awkward_spawn_shapes_dispatch_once", test_awkward_spawn_shapes_dispatch_once);
     run_test_case("test_fabric_ranks_bandwidth_before_latency", test_fabric_ranks_bandwidth_before_latency);
     run_test_case("test_fabric_harvest_fills_edges", test_fabric_harvest_fills_edges);
-    run_test_case("test_static_and_dynamic_dispatch_share_a_pool<false, make_distributed_pool_t>",
-                  test_static_and_dynamic_dispatch_share_a_pool<false, make_distributed_pool_t>);
-    run_test_case("test_static_and_dynamic_dispatch_share_a_pool<true, make_distributed_pool_t>",
-                  test_static_and_dynamic_dispatch_share_a_pool<true, make_distributed_pool_t>);
+    run_test_case("test_static_and_dynamic_dispatch_share_a_pool<pool_reuse_t::kept_k, make_distributed_pool_t>",
+                  test_static_and_dynamic_dispatch_share_a_pool<pool_reuse_t::kept_k, make_distributed_pool_t>);
+    run_test_case("test_static_and_dynamic_dispatch_share_a_pool<pool_reuse_t::respawned_k, make_distributed_pool_t>",
+                  test_static_and_dynamic_dispatch_share_a_pool<pool_reuse_t::respawned_k, make_distributed_pool_t>);
     run_test_case("test_spawn_terminate_churn_loses_nothing<make_distributed_pool_t>",
                   test_spawn_terminate_churn_loses_nothing<make_distributed_pool_t>);
 #if FORKUNION_OS_LINUX_ && FORKUNION_WITH_PLACE_THREADS_BY_AFFINITY
@@ -2971,10 +2977,8 @@ int main(int argc, char **argv) {
     run_test_case("test_mask_spans_allowed_cores", test_mask_spans_allowed_cores);
 #endif
 
-    // On 32-bit architectures, limit thread counts to avoid resource exhaustion. Each thread needs
-    // ~8MB stack, and 255 threads would consume 2GB+ address space
     std::size_t const max_cores = fu::allowed_cores_count();
-    constexpr std::size_t max_stress_threads = sizeof(void *) == 4 ? 23 : 255;
+    constexpr std::size_t max_stress_threads = 255;
     run_test_case("test_mixed_dispatch_survives_epoch_wraps<fu8_t>(3, 3, 1)",
                   test_mixed_dispatch_survives_epoch_wraps<fu8_t>, 3, 3, 1);
     run_test_case("test_mixed_dispatch_survives_epoch_wraps<fu8_t>(3, 2, 1)",

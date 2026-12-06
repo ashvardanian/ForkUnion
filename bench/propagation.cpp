@@ -412,7 +412,7 @@ static void run(run_context_t &c) noexcept {
 #if defined(_OPENMP)
 
 /** The OpenMP baselines - one `parallel for` with a change reduction per round. */
-template <bool dynamic_>
+template <schedule_t schedule_>
 static void run_openmp(run_context_t &c) noexcept {
     csr_view_t const graph = c.graph;
     vertex_t const vertices = graph.vertices();
@@ -422,7 +422,7 @@ static void run_openmp(run_context_t &c) noexcept {
     std::size_t rounds = 0;
     for (std::uint64_t changes = 1; changes != 0; ++rounds, std::swap(old_labels, new_labels)) {
         std::uint64_t round_changes = 0;
-        if constexpr (dynamic_) {
+        if constexpr (schedule_ == schedule_t::dynamic_k) {
 #pragma omp parallel for schedule(dynamic, 1) reduction(+ : round_changes)
             for (vertex_t v = 0; v < vertices; ++v) {
                 label_t const next = min_label_of(graph, old_labels, v);
@@ -442,8 +442,6 @@ static void run_openmp(run_context_t &c) noexcept {
     }
     c.rounds = rounds;
 }
-static void run_openmp_static(run_context_t &c) noexcept { run_openmp<false>(c); }
-static void run_openmp_dynamic(run_context_t &c) noexcept { run_openmp<true>(c); }
 #endif
 
 /**
@@ -511,8 +509,8 @@ static constexpr backend_t backends_k[] = {
     {"forkunion_dynamic_replicated", &run<schedule_t::dynamic_k, placement_t::replicated_k>,
      engine_t::forkunion_replicated_k},
 #if defined(_OPENMP)
-    {"openmp_static", run_openmp_static, engine_t::openmp_k},
-    {"openmp_dynamic", run_openmp_dynamic, engine_t::openmp_k},
+    {"openmp_static", &run_openmp<schedule_t::static_k>, engine_t::openmp_k},
+    {"openmp_dynamic", &run_openmp<schedule_t::dynamic_k>, engine_t::openmp_k},
 #endif
     {"taskflow_static", run_taskflow_static, engine_t::taskflow_k},
     {"taskflow_dynamic", run_taskflow_dynamic, engine_t::taskflow_k},
