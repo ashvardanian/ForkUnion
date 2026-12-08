@@ -7,6 +7,7 @@
 
 __ForkUnion__ is a NUMA-aware fork-join thread-pool for C++, C, Rust, Zig, and Mojo — built for the tightest `#pragma omp parallel for`-style loops, not task queues. 🍴
 It already powers NUMA-sharded vector search with [USearch](https://github.com/unum-cloud/USearch), LLM KV-cache and attention kernels with [NumKong](https://github.com/ashvardanian/NumKong), and unbalanced bioinformatics workloads — thousands of combinatorial tasks per core — with [StringZilla](https://github.com/ashvardanian/StringZilla).
+Its documentation lives at [www.unum.cloud/docs/forkunion](https://www.unum.cloud/docs/forkunion).
 
 On the hot path it makes __zero__ [heap allocations](#memory-allocations), __zero__ [system calls](#locks--mutexes), __zero__ [CAS loops](#atomics--cas), and suffers no [false-sharing](#alignment--false-sharing) of cache-lines.
 So dispatch latency stays flat into the hundreds of cores, precisely where task-queue runtimes like Rayon collapse and even OpenMP begins to slip.

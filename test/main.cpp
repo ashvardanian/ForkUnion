@@ -2631,6 +2631,84 @@ static case_result_t test_fair_mutex_serves_in_order() noexcept {
 #endif
 }
 
+/**
+ *  @brief A lifetime releases its handle exactly once, on a host thread, after every call it
+ *      admitted left, and refuses calls and children once closed.
+ *
+ *  First each rule alone: an idle close releases, a repeat or an enter after it does not; a close
+ *  with a child open leaves the release to that child's free; children stop at the most the word
+ *  counts. Then every core calls in, half of them opening and freeing children, while thread zero
+ *  closes mid-way: the release must run once, with no admitted call still inside, and nothing may
+ *  be admitted after it.
+ */
+template <typename waiter_type_, template <typename> class atomic_ref_>
+static case_result_t test_lifetime_releases_once() noexcept {
+    if ((waiter_type_::capability_k | atomic_ref_<std::uint32_t>::capabilities_k) & ~fu::runtime_capabilities())
+        return case_result_t::skipped("needs waiter_type_::capability_k and atomic_ref_::capabilities_k");
+    fu::lifetime_t idle_lifetime;
+    expect_true(idle_lifetime.enter<waiter_type_, atomic_ref_>());
+    idle_lifetime.leave<waiter_type_, atomic_ref_>();
+    expect_true(idle_lifetime.close<waiter_type_, atomic_ref_>());
+    idle_lifetime.settle<waiter_type_, atomic_ref_>();
+    expect_true(!idle_lifetime.close<waiter_type_, atomic_ref_>());
+    expect_true(!idle_lifetime.enter<waiter_type_, atomic_ref_>());
+    expect_true(!idle_lifetime.enter_child<waiter_type_, atomic_ref_>());
+
+    fu::lifetime_t parent_lifetime;
+    expect_true(parent_lifetime.enter_child<waiter_type_, atomic_ref_>());
+    expect_true(parent_lifetime.enter_child<waiter_type_, atomic_ref_>());
+    expect_true(!parent_lifetime.close<waiter_type_, atomic_ref_>());
+    expect_true(parent_lifetime.closed<atomic_ref_>());
+    expect_true(!parent_lifetime.enter<waiter_type_, atomic_ref_>());
+    expect_true(!parent_lifetime.enter_child<waiter_type_, atomic_ref_>());
+    expect_true(!parent_lifetime.leave_child<waiter_type_, atomic_ref_>());
+    expect_true(parent_lifetime.leave_child<waiter_type_, atomic_ref_>());
+    parent_lifetime.settle<waiter_type_, atomic_ref_>();
+    expect_true(!parent_lifetime.close<waiter_type_, atomic_ref_>()); // ? The free: released already, so only deletes
+
+    fu::lifetime_t crowded_lifetime;
+    std::size_t opened = 0;
+    while (crowded_lifetime.enter_child<waiter_type_, atomic_ref_>()) ++opened;
+    expect_equal(opened, std::size_t {16383}); // ? Refused at the most the word counts, never wrapped
+    // ? The stress below needs a pool of OS threads
+    if constexpr (!FORKUNION_WITH_OS_THREADS) return {};
+
+    std::size_t const threads = fu::max_of(fu::allowed_cores_count(), std::size_t {2});
+    fu::flat_pool_t pool;
+    if (!expect_true(fu::succeeded(pool.spawn(threads)))) return {};
+    std::size_t const rounds = scaled_iterations(1'000);
+    for (std::size_t trial = 0; trial != scaled_iterations(20); ++trial) {
+        fu::lifetime_t handle;
+        std::atomic<std::size_t> calls_inside {0}, releases {0}, admitted_late {0}, unsettled_releases {0};
+        std::atomic<bool> released {false};
+        auto release = [&]() noexcept {
+            if (calls_inside.load(std::memory_order_relaxed) != 0) unsettled_releases.fetch_add(1);
+            releases.fetch_add(1, std::memory_order_relaxed);
+            released.store(true, std::memory_order_relaxed);
+            handle.settle<waiter_type_, atomic_ref_>();
+        };
+        pool.for_threads([&](std::size_t const thread) noexcept {
+            for (std::size_t round = 0; round != rounds; ++round) {
+                if (thread == 0 && round == rounds / 2 && handle.close<waiter_type_, atomic_ref_>()) release();
+                if (thread % 2 == 1 && handle.enter_child<waiter_type_, atomic_ref_>()) {
+                    if (handle.leave_child<waiter_type_, atomic_ref_>()) release();
+                    continue;
+                }
+                if (!handle.enter<waiter_type_, atomic_ref_>()) continue;
+                if (released.load(std::memory_order_relaxed)) admitted_late.fetch_add(1);
+                calls_inside.fetch_add(1, std::memory_order_relaxed);
+                calls_inside.fetch_sub(1, std::memory_order_relaxed);
+                handle.leave<waiter_type_, atomic_ref_>();
+            }
+        });
+        if (handle.close<waiter_type_, atomic_ref_>()) release(); // ? The free, after every other call returned
+        expect_equal(releases.load(), std::size_t {1});
+        expect_equal(admitted_late.load(), std::size_t {0});
+        expect_equal(unsettled_releases.load(), std::size_t {0});
+    }
+    return {};
+}
+
 int main(int argc, char **argv) {
     start_test_run(argc, argv);
 
@@ -2742,6 +2820,10 @@ int main(int argc, char **argv) {
 #endif
     run_test_case("test_fair_mutex_serves_in_order<fu::standard_yield_t, fu::standard_atomic_ref>",
                   test_fair_mutex_serves_in_order<fu::standard_yield_t, fu::standard_atomic_ref>);
+    run_test_case("test_lifetime_releases_once<fu::standard_yield_t, fu::standard_atomic_ref>",
+                  test_lifetime_releases_once<fu::standard_yield_t, fu::standard_atomic_ref>);
+    run_test_case("test_lifetime_releases_once<fu::preferred_yield_t, fu::preferred_atomic_ref>",
+                  test_lifetime_releases_once<fu::preferred_yield_t, fu::preferred_atomic_ref>);
 #if FORKUNION_TARGET_X8664_PAUSE
     run_test_case("test_fair_mutex_serves_in_order<fu::x86_pause_t, fu::standard_atomic_ref>",
                   test_fair_mutex_serves_in_order<fu::x86_pause_t, fu::standard_atomic_ref>);
