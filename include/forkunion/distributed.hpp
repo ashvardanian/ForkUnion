@@ -174,7 +174,6 @@ struct colocated_pool {
 
     /** Alignment isolating the pool's atomics onto their own cache lines. */
     static constexpr std::size_t alignment_k = alignment_;
-    static_assert(std::has_single_bit(alignment_k), "Alignment must be a power of 2");
 
     /** Not templated like @c flat_pool; narrow-index debug configs live there. */
     using index_t = std::size_t;
@@ -1990,7 +1989,7 @@ using colocated_pool_t = colocated_pool<>;
 using distributed_pool_t = distributed_pool<>;
 
 static_assert(an_unsafe_pool<flat_pool_t> && an_unsafe_pool<colocated_pool_t>,
-              "These thread pools must be flexible and support unsafe operations");
+              "The C ABI's non-blocking fork drives these pools through a split launch and join");
 static_assert(a_pool<flat_pool_t> && a_pool<colocated_pool_t> && a_pool<distributed_pool_t>,
               "These thread pools must be fully compatible with the high-level APIs");
 

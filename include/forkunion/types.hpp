@@ -1265,7 +1265,7 @@ inline capabilities_t capability_named(char const *name) noexcept {
  */
 inline constexpr std::size_t default_alignment_k = FORKUNION_DEFAULT_ALIGNMENT;
 static_assert(default_alignment_k >= 8 && std::has_single_bit(default_alignment_k),
-              "FORKUNION_DEFAULT_ALIGNMENT must be a power of two, no narrower than a pointer pair");
+              "Aligned allocations and alignas take this width, which must be a power of two covering a 64-bit word");
 
 /**
  *  @brief Bytes occupied by @p count elements of @p element_bytes each.
@@ -1535,7 +1535,7 @@ concept a_page_reporting_allocator =
 template <typename value_type_, std::size_t capacity_>
 class limited_array {
     static_assert(std::is_nothrow_default_constructible_v<value_type_>,
-                  "limited_array requires noexcept-default-constructible values");
+                  "The array builds its values inside noexcept code, so construction must not throw");
 
     using value_t = value_type_;
 
@@ -1582,8 +1582,9 @@ class limited_array {
 template <typename value_type_, typename allocator_type_ = std::allocator<value_type_>>
 class dynamic_array {
     static_assert(std::is_nothrow_default_constructible_v<value_type_>,
-                  "dynamic_array requires noexcept-default-constructible values");
-    static_assert(std::is_nothrow_destructible_v<value_type_>, "dynamic_array requires noexcept-destructible values");
+                  "The array builds its values inside noexcept code, so construction must not throw");
+    static_assert(std::is_nothrow_destructible_v<value_type_>,
+                  "The array destroys its values inside noexcept code, so destruction must not throw");
 
     using value_t = value_type_;
     using allocator_t = typename std::allocator_traits<allocator_type_>::template rebind_alloc<value_t>;
@@ -1743,7 +1744,7 @@ class dynamic_padded_array {
 
     using object_t = object_type_;
     static_assert(std::is_nothrow_default_constructible_v<object_t>,
-                  "dynamic_padded_array requires noexcept-default-constructible object type");
+                  "The array builds its objects inside noexcept code, so construction must not throw");
 
     using allocator_t = allocator_type_;
     using allocator_traits_t = std::allocator_traits<allocator_t>;

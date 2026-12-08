@@ -193,8 +193,10 @@ struct pool_variants_t {
     void construct(args_types_ &&...args) noexcept {
         // The drift guard: a pool type missing from `pool_traits_t`'s explicit list fails here at
         // compile time, instead of silently under-sizing the storage.
-        static_assert(sizeof(pool_type_) <= pool_traits_t::size_k, "Add this pool to `pool_traits_t`");
-        static_assert(alignof(pool_type_) <= pool_traits_t::alignment_k, "Add this pool to `pool_traits_t`");
+        static_assert(sizeof(pool_type_) <= pool_traits_t::size_k,
+                      "The C handle stores pools in place, in storage `pool_traits_t` sizes, so list this pool there");
+        static_assert(alignof(pool_type_) <= pool_traits_t::alignment_k,
+                      "The C handle stores pools in place, in storage `pool_traits_t` aligns, so list this pool there");
         new (storage_) pool_type_(std::forward<args_types_>(args)...);
         kind_ = pool_type_::kind_k;
         // The waiter, the reference and the hints declare distinct bits, so their union names the

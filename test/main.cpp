@@ -1834,10 +1834,14 @@ inline constexpr bool carries_placement_with_storage =
     std::allocator_traits<allocator_type_>::propagate_on_container_move_assignment::value &&
     std::allocator_traits<allocator_type_>::propagate_on_container_swap::value &&
     std::allocator_traits<allocator_type_>::is_always_equal::value;
-static_assert(carries_placement_with_storage<fu::linux_numa_allocator<std::uint64_t>>);
-static_assert(carries_placement_with_storage<fu::freebsd_numa_allocator<std::uint64_t>>);
-static_assert(carries_placement_with_storage<fu::windows_numa_allocator<std::uint64_t>>);
-static_assert(carries_placement_with_storage<fu::portable_aligned_allocator<std::uint64_t>>);
+static_assert(carries_placement_with_storage<fu::linux_numa_allocator<std::uint64_t>>,
+              "Linux NUMA blocks free anywhere, so moves and swaps carry their placement and copies keep their own");
+static_assert(carries_placement_with_storage<fu::freebsd_numa_allocator<std::uint64_t>>,
+              "FreeBSD NUMA blocks free anywhere, so moves and swaps carry their placement and copies keep their own");
+static_assert(carries_placement_with_storage<fu::windows_numa_allocator<std::uint64_t>>,
+              "Windows NUMA blocks free anywhere, so moves and swaps carry their placement and copies keep their own");
+static_assert(carries_placement_with_storage<fu::portable_aligned_allocator<std::uint64_t>>,
+              "Aligned blocks free anywhere, so moves and swaps carry their alignment and copies keep their own");
 
 /** A block placed by one allocator is freed by a rebound one built for another domain. */
 template <typename allocator_type_>
@@ -2292,9 +2296,12 @@ template <>
 struct std::numeric_limits<wrapped_i32_t> : std::numeric_limits<std::int32_t> {};
 
 /*  The references admit a scalar by its limits alone, never by its spelling. */
-static_assert(fu::an_atomic_integer<wrapped_i32_t> && !fu::an_atomic_float<wrapped_i32_t>);
-static_assert(fu::an_atomic_float<wrapped_f32_t> && !fu::an_atomic_integer<wrapped_f32_t>);
-static_assert(!fu::an_atomic_scalar<wrapped_e4m3_t> && !fu::an_atomic_integer<bool>);
+static_assert(fu::an_atomic_integer<wrapped_i32_t> && !fu::an_atomic_float<wrapped_i32_t>,
+              "A wrapper with integer limits takes the integer instructions, never the float ones");
+static_assert(fu::an_atomic_float<wrapped_f32_t> && !fu::an_atomic_integer<wrapped_f32_t>,
+              "A wrapper with IEEE 754 limits takes the float instructions, never the integer ones");
+static_assert(!fu::an_atomic_scalar<wrapped_e4m3_t> && !fu::an_atomic_integer<bool>,
+              "A type without limits is refused, and a bool takes no integer arithmetic");
 
 /** An integer wrapper takes the instructions of the word it wraps, the signed ones included. */
 template <template <typename> class atomic_ref_>

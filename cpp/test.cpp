@@ -131,11 +131,13 @@ static bool expect_equal(actual_type_ const &actual, wanted_type_ const &wanted,
 #pragma endregion Run
 
 /*  The SDK's thread-count policy: a core in eight stays idle, and at least one thread spawns. */
-static_assert(fu::default_threads_count(0) == 1);
-static_assert(fu::default_threads_count(1) == 1);
-static_assert(fu::default_threads_count(4) == 4);
-static_assert(fu::default_threads_count(9) == 8);
-static_assert(fu::default_threads_count(64) == 56);
+static_assert(fu::default_threads_count(0) == 1, "A machine reporting no cores still gets one thread to spawn");
+static_assert(fu::default_threads_count(1) == 1, "A single core keeps its thread, as it holds no whole share of eight");
+static_assert(fu::default_threads_count(4) == 4,
+              "Small machines keep every core, as idling one would cost a quarter of them");
+static_assert(fu::default_threads_count(9) == 8, "The idle share rounds down, so nine cores idle only one");
+static_assert(fu::default_threads_count(64) == 56,
+              "Large machines leave one core in eight to the kernel and the caller's other threads");
 
 /** Counts one fork of the C ABI into the @c std::size_t its context addresses. */
 static void count_fork(fu_lambda_context_t context, std::size_t, std::size_t) noexcept {

@@ -3431,7 +3431,8 @@ inline void arm64_stsmin_i64(std::int64_t *word, std::int64_t operand, std::memo
  */
 template <typename value_type_>
 struct arm64_lse_atomic_ref {
-    static_assert(std::is_trivially_copyable_v<value_type_>, "Only trivially-copyable words are atomic");
+    static_assert(std::is_trivially_copyable_v<value_type_>,
+                  "The instructions move the word as raw bits, which only a trivially-copyable type allows");
     static_assert(sizeof(value_type_) == 1 || sizeof(value_type_) == 2 || sizeof(value_type_) == 4 ||
                       sizeof(value_type_) == 8,
                   "Only 8-, 16-, 32- and 64-bit words are spelled");
@@ -4390,7 +4391,8 @@ inline std::uint8_t riscv64_lr_sc_swap_b(std::uint8_t *byte, std::uint8_t desire
  */
 template <typename value_type_>
 struct riscv64_atomic_ref {
-    static_assert(std::is_trivially_copyable_v<value_type_>, "Only trivially-copyable words are atomic");
+    static_assert(std::is_trivially_copyable_v<value_type_>,
+                  "The instructions move the word as raw bits, which only a trivially-copyable type allows");
     static_assert(sizeof(value_type_) == 1 || sizeof(value_type_) == 2 || sizeof(value_type_) == 4 ||
                       sizeof(value_type_) == 8,
                   "Only 8-, 16-, 32- and 64-bit words are spelled");
@@ -5006,7 +5008,8 @@ inline std::uint64_t riscv64_zabha_amo(void *word, std::uint64_t operand, std::u
  */
 template <typename value_type_>
 struct riscv64_zabha_atomic_ref {
-    static_assert(std::is_trivially_copyable_v<value_type_>, "Only trivially-copyable words are atomic");
+    static_assert(std::is_trivially_copyable_v<value_type_>,
+                  "The instructions move the word as raw bits, which only a trivially-copyable type allows");
     static_assert(sizeof(value_type_) == 1 || sizeof(value_type_) == 2 || sizeof(value_type_) == 4 ||
                       sizeof(value_type_) == 8,
                   "Only 8-, 16-, 32- and 64-bit words are spelled");

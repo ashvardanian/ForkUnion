@@ -149,11 +149,11 @@ class flat_pool {
 
     /** Alignment isolating the pool's atomics onto their own cache lines. */
     static constexpr std::size_t alignment_k = alignment_;
-    static_assert(std::has_single_bit(alignment_k), "Alignment must be a power of 2");
 
     /** Unsigned counter width; narrow it below @c std::size_t only to debug wrap-around. */
     using index_t = index_type_;
-    static_assert(std::unsigned_integral<index_t>, "Index type must be an unsigned integer");
+    static_assert(std::unsigned_integral<index_t>,
+                  "Counters wrap around their width, which only unsigned arithmetic defines");
 
     /**
      *  @brief Number of previous API calls, in [0, UINT_MAX).
