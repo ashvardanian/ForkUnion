@@ -959,8 +959,6 @@ struct colocated_pool {
         mood_t const mood = atomic_ref<mood_t>(mood_).load(std::memory_order_relaxed);
         if (mood != mood_t::grind_k) atomic_ref<mood_t>(mood_).store(mood_t::grind_k, std::memory_order_release);
 
-        atomic_ref<epoch_index_t>(epoch_).store(generation, std::memory_order_release);
-
         if (mood == mood_t::sleep_k) os_wake_all_on_word(&mood_);
 
         // Workers that napped dropped to the idle class, even if a `sleep` followed: restore them.
@@ -984,6 +982,9 @@ struct colocated_pool {
             }
         }
 #endif
+        // Last, and plain: on an exclusive pool the dispatch may finish, and the pool be freed,
+        // right after it, so no notify may follow; WebAssembly waiters see it on their capped wait
+        standard_atomic_ref<epoch_index_t>(epoch_).store(generation, std::memory_order_release);
         return generation;
     }
 
@@ -1766,7 +1767,7 @@ struct distributed_pool {
         colocations_[0].fork_state_ = this;
         colocations_[0].fork_trampoline_ = &call_as_lambda_then_end_holds_<fork_type_>;
         generation_t const generation = colocations_[0].publish_claimed_();
-        assert((colocations_.size() == 1 || last_sub_generation == generation) &&
+        assert((last_sub_generation == 0 || last_sub_generation == generation) &&
                "ComputeDomain sub-pools must advance in generation lockstep");
         (void)last_sub_generation;
         return generation;

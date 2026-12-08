@@ -720,8 +720,10 @@ class flat_pool {
         // `epoch_`. Read first, so a grinding pool takes no extra store or syscall.
         mood_t const mood = atomic_ref<mood_t>(mood_).load(std::memory_order_relaxed);
         if (mood != mood_t::grind_k) atomic_ref<mood_t>(mood_).store(mood_t::grind_k, std::memory_order_release);
-        atomic_ref<epoch_index_t>(epoch_).store(generation, std::memory_order_release);
         if (mood == mood_t::sleep_k) os_wake_all_on_word(&mood_);
+        // Last, and plain: on an exclusive pool the dispatch may finish, and the pool be freed,
+        // right after it, so no notify may follow; WebAssembly waiters see it on their capped wait
+        standard_atomic_ref<epoch_index_t>(epoch_).store(generation, std::memory_order_release);
         return static_cast<generation_t>(generation);
     }
 

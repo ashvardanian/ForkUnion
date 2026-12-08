@@ -713,6 +713,62 @@ static void test_forks_from_thread_zero(fu_capabilities_t mask) {
     fu_pool_delete(pool);
 }
 
+/** What a call on an exclusive pool shares with the thread that frees the pool once it is final. */
+struct freed_by_waiter_context_t {
+
+    /** The exclusive pool thread 0 dispatches to and thread 1 frees. */
+    fu_pool_t pool;
+
+    /** What @c fu_pool_unsafe_for_threads answered. */
+    fu_status_t submitted;
+
+    /** Zero while the call runs, one once thread 0 finished it. */
+    atomic_int status;
+};
+
+static void finish_call_on_thread_zero(void *context_punned, size_t thread, size_t compute_domain) {
+    struct freed_by_waiter_context_t *context = (struct freed_by_waiter_context_t *)context_punned;
+    if (thread == 0) atomic_store_explicit(&context->status, 1, memory_order_release);
+}
+
+/** Thread 0 submits the call and returns, while thread 1 waits for it and frees its pool. */
+static void submit_or_free(void *context_punned, size_t thread, size_t compute_domain) {
+    struct freed_by_waiter_context_t *context = (struct freed_by_waiter_context_t *)context_punned;
+    if (thread == 0) {
+        fu_generation_t generation = 0;
+        context->submitted =
+            fu_pool_unsafe_for_threads(context->pool, finish_call_on_thread_zero, context, &generation);
+        // A refused call never reaches thread 0, so the waiter must not wait for it
+        if (context->submitted != fu_success_k) atomic_store_explicit(&context->status, 1, memory_order_release);
+        return;
+    }
+    while (atomic_load_explicit(&context->status, memory_order_acquire) == 0) sched_yield();
+    fu_pool_unsafe_join(context->pool, 0);
+    fu_pool_delete(context->pool);
+}
+
+/** Thread 0 of an exclusive pool finishes a call whose waiter frees the pool while the submitter
+ *  still returns from the dispatch, which must touch nothing of the pool after. */
+static void test_pool_freed_while_its_submitter_returns(fu_capabilities_t mask) {
+    fu_pool_t dispatchers = NULL;
+    if (!expect_(fu_pool_new("test_freeing_dispatchers", mask, &dispatchers) == fu_success_k &&
+                 fu_pool_spawn(machine_topology, dispatchers, 2, fu_caller_inclusive_k) == fu_success_k)) {
+        fu_pool_delete(dispatchers);
+        return;
+    }
+    size_t const rounds = scaled_iterations(64);
+    for (size_t round = 0; round != rounds; ++round) {
+        fu_pool_t pool = spawn_default_pool("test_freed_by_waiter", mask, fu_caller_exclusive_k);
+        if (!pool) break;
+        // A sleeping pool's dispatch also wakes the kernel's waiters, before the call can finish
+        if (round % 2) fu_pool_sleep(pool, 1);
+        struct freed_by_waiter_context_t context = {.pool = pool, .submitted = fu_invalid_argument_k, .status = 0};
+        expect_(fu_pool_for_threads(dispatchers, submit_or_free, &context) == fu_success_k);
+        expect_(context.submitted == fu_success_k);
+    }
+    fu_pool_delete(dispatchers);
+}
+
 /**
  *  @brief Topology counts must be non-zero, levels dense, and cores partitioned exactly once.
  *
@@ -1044,6 +1100,7 @@ static void run_battery(fu_capabilities_t mask) {
         {"test_pool_refuses_a_dispatch_while_running_another", test_pool_refuses_a_dispatch_while_running_another,
          false},
         {"test_forks_from_thread_zero", test_forks_from_thread_zero, true},
+        {"test_pool_freed_while_its_submitter_returns", test_pool_freed_while_its_submitter_returns, true},
         {"test_topology_counts_and_core_partition", test_topology_counts_and_core_partition, false},
         {"test_topology_memory_bounds", test_topology_memory_bounds, false},
         {"test_pool_capabilities_only_narrow", test_pool_capabilities_only_narrow, false},

@@ -1289,6 +1289,9 @@ fu_status_t fu_pool_unsafe_for_threads(fu_pool_t pool, fu_for_threads_t callback
                                                           std::memory_order_relaxed))
         return fu_contended_k;
     opaque->current_context = context;
+    // Read before publishing: on an exclusive pool the dispatch may finish, and its pool be freed,
+    // before this returns
+    bool const exclusive = runs_exclusive(*opaque);
     *generation_out = visit([&](auto &variant) -> fu_generation_t { return variant.unsafe_for_threads(*opaque); },
                             opaque->variants, fu_generation_t {0});
     if (*generation_out == 0) {
@@ -1296,7 +1299,7 @@ fu_status_t fu_pool_unsafe_for_threads(fu_pool_t pool, fu_for_threads_t callback
         return fu_contended_k;
     }
     // An exclusive pool's join reads no token, so none is kept to race the next dispatch over
-    if (!runs_exclusive(*opaque)) opaque->current_generation = *generation_out;
+    if (!exclusive) opaque->current_generation = *generation_out;
     return fu_success_k;
 }
 

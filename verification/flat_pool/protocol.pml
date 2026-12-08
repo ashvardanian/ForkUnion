@@ -255,9 +255,6 @@ inline terminate(t, observed) {
     atomic { store(t, epoch, order_relaxed, 0); wake(epoch) }
 }
 
-/** The mood each dispatcher read, for its wake after the epoch store. */
-byte parked_mood[thread_count];
-
 /** Thread @p t blocks in the kernel while @c mood holds @p observed: @c os_wait_on_word, whose
  *  period only ever adds an early return, so the model leaves it out. */
 inline kernel_wait(t, observed) {
@@ -287,14 +284,17 @@ inline sleep_workers(t) {
 }
 
 /** Stores the odd @p generation, released with @p order, after the wake-up from a parked mood as a
- *  relaxed read and a releasing store back to grind, then wakes the kernel's queue if the mood was
+ *  relaxed read, a releasing store back to grind, and a wake of the kernel's queue if the mood was
  *  sleep: @c flat_pool::step_epoch_and_wake_ in <tt>flat.hpp</tt>, over the caller's @p observed. The
  *  ghost records the fork the generation carries and the @p contributing count-downs it awaits. */
 inline step_epoch_and_wake(t, generation, order, round, contributing, observed) {
     load(t, mood, order_relaxed, observed);
-    parked_mood[t] = observed;
     if
     :: observed != grind -> atomic { store(t, mood, wake_order, grind); wake(mood) }
+    :: else
+    fi;
+    if
+    :: observed == sleep -> wake(kernel_queue)
     :: else
     fi;
     atomic {
@@ -302,11 +302,7 @@ inline step_epoch_and_wake(t, generation, order, round, contributing, observed) 
         forked[round_of(generation)] = round;
         running = contributing;
         wake(epoch)
-    };
-    if
-    :: parked_mood[t] == sleep -> wake(kernel_queue)
-    :: else
-    fi
+    }
 }
 
 /** The wait for an even epoch, the next one recorded as the dispatch in flight, then stored with a
