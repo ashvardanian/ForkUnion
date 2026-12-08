@@ -17,6 +17,24 @@ elseif (NOT FORKUNION_BUILD_SANITIZERS STREQUAL "off")
     )
 endif ()
 
+# The WASI SDK's default C++ runtime lacks exceptions, so every C++ unit compiles without them.
+if (CMAKE_SYSTEM_NAME STREQUAL "WASI")
+    add_compile_options("$<$<COMPILE_LANGUAGE:CXX>:-fno-exceptions>")
+endif ()
+
+# Shipped objects name no build paths, so two checkouts build the same bytes.
+set(forkunion_path_map_ "$<IF:$<CXX_COMPILER_ID:MSVC>,/pathmap:,-ffile-prefix-map=>${PROJECT_SOURCE_DIR}=.")
+add_compile_options("$<$<CONFIG:Release,MinSizeRel>:$<$<COMPILE_LANGUAGE:C,CXX>:${forkunion_path_map_}>>")
+
+# `Check` compiles for warnings alone, with neither optimization nor debug info to wait for.
+set(CMAKE_C_FLAGS_CHECK "-O0 -g0 -DNDEBUG")
+set(CMAKE_CXX_FLAGS_CHECK "-O0 -g0 -DNDEBUG")
+if (MSVC AND CMAKE_BUILD_TYPE STREQUAL "Check")
+    message(FATAL_ERROR "MSVC rejects the Clang levels of the Check build type; name Debug, Release, RelWithDebInfo "
+                        "or MinSizeRel"
+    )
+endif ()
+
 # Strictest possible warnings for ForkUnion's own libraries, tests and benchmarks, never passed on to consumers.
 add_library(forkunion_warnings INTERFACE)
 if (FORKUNION_WERROR)
@@ -49,6 +67,7 @@ target_compile_options(
               -Wsign-promo>
               $<$<COMPILE_LANG_AND_ID:CXX,GNU>:-Wuseless-cast>
               $<$<AND:$<CXX_COMPILER_ID:GNU,Clang>,$<CONFIG:Release,RelWithDebInfo>>:-Wno-unused-variable>
+              $<$<AND:$<CXX_COMPILER_ID:GNU,Clang>,$<CONFIG:Check,Profile,Develop,Trace,Sanitize>>:-Wno-unused-variable>
               # Additional GCC-specific warnings
               $<$<CXX_COMPILER_ID:GNU>:-Wmisleading-indentation
               -Wduplicated-cond

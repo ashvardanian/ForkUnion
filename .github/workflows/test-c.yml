@@ -3,13 +3,6 @@ name: Test C
 on:
   workflow_call:
 
-env:
-  EMSCRIPTEN_VERSION: 6.0.9
-  WASI_SDK_VERSION: "34"
-  WASMER_VERSION: v7.5.0
-  # wasi-threads runs on Wasmtime 46 and older, so the threaded rows take the 36 LTS line.
-  WASMTIME_THREADS_VERSION: v36.0.23
-
 permissions:
   contents: read
 
@@ -18,7 +11,7 @@ jobs:
     name: Test on Ubuntu with GCC 15
     runs-on: ubuntu-26.04
     timeout-minutes: 45
-    container: ghcr.io/ashvardanian/fatwheels:cpu@sha256:245a516be5150bd61545eacb259c0478b3a55dcd10235c0ecc230e1eba162635
+    container: ghcr.io/ashvardanian/fatwheels:core-cpu@sha256:93472cd443a241391adf8e56c2c4b29ffd7535931eed38ede2018ccccf0e0295
     env:
       CC: gcc-15
       CXX: g++-15
@@ -61,7 +54,7 @@ jobs:
     name: Test Debug Build on Ubuntu
     runs-on: ubuntu-26.04
     timeout-minutes: 45
-    container: ghcr.io/ashvardanian/fatwheels:cpu@sha256:245a516be5150bd61545eacb259c0478b3a55dcd10235c0ecc230e1eba162635
+    container: ghcr.io/ashvardanian/fatwheels:core-cpu@sha256:93472cd443a241391adf8e56c2c4b29ffd7535931eed38ede2018ccccf0e0295
 
     steps:
       - name: Checkout Repository
@@ -83,7 +76,7 @@ jobs:
     timeout-minutes: 40
     # TSan turns ASLR off for itself, which the container's default seccomp profile refuses.
     container:
-      image: ghcr.io/ashvardanian/fatwheels:cpu@sha256:245a516be5150bd61545eacb259c0478b3a55dcd10235c0ecc230e1eba162635
+      image: ghcr.io/ashvardanian/fatwheels:core-cpu@sha256:93472cd443a241391adf8e56c2c4b29ffd7535931eed38ede2018ccccf0e0295
       options: --security-opt seccomp=unconfined
     strategy:
       fail-fast: false
@@ -115,7 +108,7 @@ jobs:
     runs-on: ubuntu-26.04
     timeout-minutes: 45
     # The floor's two standard libraries: the image's only system GCC is 15, so Clang 22 takes its libstdc++ by default.
-    container: ghcr.io/ashvardanian/fatwheels:cpu@sha256:245a516be5150bd61545eacb259c0478b3a55dcd10235c0ecc230e1eba162635
+    container: ghcr.io/ashvardanian/fatwheels:core-cpu@sha256:93472cd443a241391adf8e56c2c4b29ffd7535931eed38ede2018ccccf0e0295
     strategy:
       fail-fast: false
       matrix:
@@ -149,7 +142,7 @@ jobs:
     # library targets - qemu-user does not reproduce guest memory ordering.
     runs-on: ubuntu-26.04-arm
     timeout-minutes: 30
-    container: ghcr.io/ashvardanian/fatwheels:cpu@sha256:245a516be5150bd61545eacb259c0478b3a55dcd10235c0ecc230e1eba162635
+    container: ghcr.io/ashvardanian/fatwheels:core-cpu@sha256:93472cd443a241391adf8e56c2c4b29ffd7535931eed38ede2018ccccf0e0295
 
     steps:
       - name: Checkout Repository
@@ -299,7 +292,7 @@ jobs:
     name: Test on Linux ${{ matrix.name }} under QEMU
     runs-on: ubuntu-26.04
     timeout-minutes: 60
-    container: ghcr.io/ashvardanian/fatwheels:cpu@sha256:245a516be5150bd61545eacb259c0478b3a55dcd10235c0ecc230e1eba162635
+    container: ghcr.io/ashvardanian/fatwheels:core-cpu@sha256:93472cd443a241391adf8e56c2c4b29ffd7535931eed38ede2018ccccf0e0295
     strategy:
       fail-fast: false
       matrix:
@@ -346,6 +339,7 @@ jobs:
     name: Test on WebAssembly ${{ matrix.name }}
     runs-on: ubuntu-26.04
     timeout-minutes: 60
+    container: ghcr.io/ashvardanian/fatwheels:sdk-wasm@sha256:1cc2261b3d63f3a16beb3d569e8ed7e96eaeef5ec0e262aaaf0606d77285d721
     strategy:
       fail-fast: false
       matrix:
@@ -353,34 +347,15 @@ jobs:
           - { name: wasm32-emscripten, sdk: emscripten, preset: wasm32_emscripten, node: 22 }
           - { name: wasm64-emscripten, sdk: emscripten, preset: wasm64_emscripten, node: 24 }
           - { name: wasm32-wasi-threads under Wasmtime and Wasmer, sdk: wasi, preset: wasm32_wasi_threads }
-    env:
-      WASI_SDK_PATH: ${{ github.workspace }}/wasi-sdk
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v7
-
-      - name: Install Emscripten
-        if: matrix.sdk == 'emscripten'
-        uses: mymindstorm/setup-emsdk@v16
-        with:
-          version: ${{ env.EMSCRIPTEN_VERSION }}
 
       - name: Install Node.js
         if: matrix.sdk == 'emscripten'
         uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node }}
-
-      - name: Install the WASI SDK and Wasmtime
-        if: matrix.sdk == 'wasi'
-        run: |
-          curl -sSL "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${WASI_SDK_VERSION}/wasi-sdk-${WASI_SDK_VERSION}.0-x86_64-linux.tar.gz" \
-            | tar xz -C "${{ github.workspace }}"
-          mv "${{ github.workspace }}/wasi-sdk-${WASI_SDK_VERSION}.0-x86_64-linux" "$WASI_SDK_PATH"
-          curl https://wasmtime.dev/install.sh -sSf | bash -s -- --version "$WASMTIME_THREADS_VERSION"
-          "$HOME/.wasmtime/bin/wasmtime" --version
-          ln -sf wasmtime "$HOME/.wasmtime/bin/wasmtime-threads"
-          echo "$HOME/.wasmtime/bin" >> "$GITHUB_PATH"
 
       - name: Configure and build
         run: |
@@ -390,15 +365,11 @@ jobs:
       - name: Test
         run: ctest --preset ${{ matrix.preset }}
 
-      - name: Install Wasmer
-        if: matrix.sdk == 'wasi'
-        run: curl https://get.wasmer.io -sSfL | sh -s "$WASMER_VERSION"
-
       - name: Test on Wasmer
         if: matrix.sdk == 'wasi'
         run: |
           for test in build_${{ matrix.preset }}/forkunion_test*; do
-            "$HOME/.wasmer/bin/wasmer" run --enable-threads --forward-host-env "$test"
+            wasmer run --enable-threads --forward-host-env "$test"
           done
 
   # The two libc floors the downstream wheels must clear: musl and manylinux_2_28's glibc 2.28. Toolchain
@@ -417,7 +388,7 @@ jobs:
             image: alpine@sha256:020dfcbaaf4cc1078bf2d9c7ba31a8466e334061dcd2f248001d68f79e52c000
           # The image's gcc-toolset 15 leads `PATH`.
           - name: glibc 2.28 on manylinux_2_28
-            image: ghcr.io/ashvardanian/fatwheels:manylinux@sha256:f08685bc9e84427752fa4d4a5f8f43470387de56aaa4e0a3d1f41a8f2bf0da2b
+            image: ghcr.io/ashvardanian/fatwheels:sdk-python@sha256:4fbf4a19dc07a18553d82740c6e31152d0a6807604c82bca8cfb5e57bc696001
     steps:
       - name: Install Alpine packages
         if: startsWith(matrix.image, 'alpine@')
@@ -441,7 +412,7 @@ jobs:
     name: Build for Android ${{ matrix.abi }}
     runs-on: ubuntu-26.04
     timeout-minutes: 30
-    container: ghcr.io/ashvardanian/fatwheels:android@sha256:32fd2eb236311bd664258c190beaf62173e567e5772abbfe70fea2b6664380cd
+    container: ghcr.io/ashvardanian/fatwheels:sdk-android@sha256:6bc194f0d4fc0d4cb5ec274ad01b8125dce91c290086f8794b039e27c954779b
     env:
       CMAKE_TOOLCHAIN_FILE: /opt/android-ndk/build/cmake/android.toolchain.cmake
     strategy:
@@ -462,7 +433,7 @@ jobs:
     name: Build the FreeBSD Tests
     runs-on: ubuntu-26.04
     timeout-minutes: 30
-    container: ghcr.io/ashvardanian/fatwheels:cpu@sha256:245a516be5150bd61545eacb259c0478b3a55dcd10235c0ecc230e1eba162635
+    container: ghcr.io/ashvardanian/fatwheels:core-cpu@sha256:93472cd443a241391adf8e56c2c4b29ffd7535931eed38ede2018ccccf0e0295
     env:
       CFLAGS: --target=x86_64-unknown-freebsd15
       CXXFLAGS: --target=x86_64-unknown-freebsd15
@@ -516,7 +487,7 @@ jobs:
     name: Build the NUMA Guest's Tests
     runs-on: ubuntu-26.04
     timeout-minutes: 30
-    container: ghcr.io/ashvardanian/fatwheels:cpu@sha256:245a516be5150bd61545eacb259c0478b3a55dcd10235c0ecc230e1eba162635
+    container: ghcr.io/ashvardanian/fatwheels:core-cpu@sha256:93472cd443a241391adf8e56c2c4b29ffd7535931eed38ede2018ccccf0e0295
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v7
@@ -640,7 +611,7 @@ jobs:
     name: Test Capabilities on Ubuntu with ${{ matrix.name }}
     runs-on: ubuntu-26.04
     timeout-minutes: 20
-    container: ghcr.io/ashvardanian/fatwheels:cpu@sha256:245a516be5150bd61545eacb259c0478b3a55dcd10235c0ecc230e1eba162635
+    container: ghcr.io/ashvardanian/fatwheels:core-cpu@sha256:93472cd443a241391adf8e56c2c4b29ffd7535931eed38ede2018ccccf0e0295
     strategy:
       fail-fast: false
       matrix:
@@ -706,7 +677,7 @@ jobs:
     name: Build Machine Profile ${{ matrix.preset }}
     runs-on: ${{ contains(fromJSON('["grace_hopper", "vera_rubin"]'), matrix.preset) && 'ubuntu-26.04-arm' || 'ubuntu-26.04' }}
     timeout-minutes: 15
-    container: ghcr.io/ashvardanian/fatwheels:cpu@sha256:245a516be5150bd61545eacb259c0478b3a55dcd10235c0ecc230e1eba162635
+    container: ghcr.io/ashvardanian/fatwheels:core-cpu@sha256:93472cd443a241391adf8e56c2c4b29ffd7535931eed38ede2018ccccf0e0295
     strategy:
       fail-fast: false
       matrix:
@@ -723,7 +694,7 @@ jobs:
   verify_models:
     name: Check Promela Models and GenMC Clients
     runs-on: ubuntu-26.04
-    container: ghcr.io/ashvardanian/fatwheels:verify@sha256:0b01113c29c05c399ab4366a0e7f656002597959ee8c30f6ebcd51da39a96326
+    container: ghcr.io/ashvardanian/fatwheels:core-verify@sha256:02df3e0ac8523be3af2b5068deb1b2b2c983cd1ddac450a0a7606079d7113265
     timeout-minutes: 45
     steps:
       - name: Checkout Repository

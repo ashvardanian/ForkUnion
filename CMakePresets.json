@@ -54,9 +54,7 @@
       "inherits": "base",
       "displayName": "Warnings as errors",
       "cacheVariables": {
-        "CMAKE_BUILD_TYPE": "RelWithDebInfo",
-        "CMAKE_C_FLAGS_RELWITHDEBINFO": "-O0 -g0 -DNDEBUG",
-        "CMAKE_CXX_FLAGS_RELWITHDEBINFO": "-O0 -g0 -DNDEBUG"
+        "CMAKE_BUILD_TYPE": "Check"
       }
     },
     {
@@ -121,14 +119,12 @@
     {
       "name": "wasm32_emscripten",
       "inherits": "cross",
-      "toolchainFile": "${sourceDir}/cmake/toolchain-wasm32-emscripten.cmake",
-      "cacheVariables": { "CMAKE_CROSSCOMPILING_EMULATOR": "node" }
+      "toolchainFile": "${sourceDir}/cmake/toolchain-wasm32-emscripten.cmake"
     },
     {
       "name": "wasm64_emscripten",
       "inherits": "cross",
-      "toolchainFile": "${sourceDir}/cmake/toolchain-wasm64-emscripten.cmake",
-      "cacheVariables": { "CMAKE_CROSSCOMPILING_EMULATOR": "node" }
+      "toolchainFile": "${sourceDir}/cmake/toolchain-wasm64-emscripten.cmake"
     },
     {
       "name": "wasm32_wasi",

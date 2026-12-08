@@ -3,9 +3,6 @@ name: Test Rust
 on:
   workflow_call:
 
-env:
-  WASI_SDK_VERSION: "34"
-
 permissions:
   contents: read
 
@@ -14,6 +11,7 @@ jobs:
     name: Test Rust on ${{ matrix.name }}
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 45
+    container: ${{ startsWith(matrix.runner, 'ubuntu') && 'ghcr.io/ashvardanian/fatwheels:sdk-rust@sha256:b0bb377ffe2c47734ea83ef39e732080c26396249ccafe398ec6908ecfd733b9' || '' }}
     strategy:
       fail-fast: false
       matrix:
@@ -38,14 +36,8 @@ jobs:
       - name: Checkout Repository
         uses: actions/checkout@v7
 
-      - name: Install Clang
-        if: matrix.cc == 'clang'
-        run: |
-          sudo find /etc/apt/sources.list.d -type f ! -name 'ubuntu.sources' -delete # Third-party mirrors flake; Ubuntu keeps its own deb822 list here
-          sudo apt update
-          sudo apt install -y clang libclang-rt-dev
-
       - name: Set Up Rust
+        if: runner.os != 'Linux'
         uses: dtolnay/rust-toolchain@v1
         with:
           toolchain: "1.100"
@@ -58,14 +50,10 @@ jobs:
     name: Check the Rust Crate on Ubuntu
     runs-on: ubuntu-26.04
     timeout-minutes: 45
+    container: ghcr.io/ashvardanian/fatwheels:sdk-rust@sha256:b0bb377ffe2c47734ea83ef39e732080c26396249ccafe398ec6908ecfd733b9
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v7
-
-      - name: Set Up Rust
-        uses: dtolnay/rust-toolchain@v1
-        with:
-          toolchain: "1.100"
 
       # Nothing else builds `benchmarks`, so both `[[bin]]` targets went uncompiled.
       - name: Build the Rust benchmarks
@@ -96,14 +84,10 @@ jobs:
     name: Test Capability Overrides in Rust
     runs-on: ubuntu-26.04
     timeout-minutes: 30
+    container: ghcr.io/ashvardanian/fatwheels:sdk-rust@sha256:b0bb377ffe2c47734ea83ef39e732080c26396249ccafe398ec6908ecfd733b9
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v7
-
-      - name: Set Up Rust
-        uses: dtolnay/rust-toolchain@v1
-        with:
-          toolchain: "1.100"
 
       - name: Test Rust with auto capabilities
         run: cargo test --lib -- --nocapture
@@ -118,27 +102,13 @@ jobs:
     name: Build Rust for WebAssembly wasm32-wasip1-threads
     runs-on: ubuntu-26.04
     timeout-minutes: 30
-    env:
-      WASI_SDK_PATH: ${{ github.workspace }}/wasi-sdk
+    container: ghcr.io/ashvardanian/fatwheels:sdk-wasm@sha256:1cc2261b3d63f3a16beb3d569e8ed7e96eaeef5ec0e262aaaf0606d77285d721
     steps:
       - name: Checkout Repository
         uses: actions/checkout@v7
 
-      - name: Set Up Rust
-        uses: dtolnay/rust-toolchain@v1
-        with:
-          toolchain: "1.100"
-          targets: wasm32-wasip1-threads
-
-      - name: Install the WASI SDK
-        run: |
-          curl -sSL "https://github.com/WebAssembly/wasi-sdk/releases/download/wasi-sdk-${WASI_SDK_VERSION}/wasi-sdk-${WASI_SDK_VERSION}.0-x86_64-linux.tar.gz" \
-            | tar xz -C "${{ github.workspace }}"
-          mv "${{ github.workspace }}/wasi-sdk-${WASI_SDK_VERSION}.0-x86_64-linux" "$WASI_SDK_PATH"
-
       - name: Build and link the Rust crate for wasm32-wasip1-threads
-        env:
-          CC_wasm32_wasip1_threads: ${{ github.workspace }}/wasi-sdk/bin/clang
-          CXX_wasm32_wasip1_threads: ${{ github.workspace }}/wasi-sdk/bin/clang++
-          AR_wasm32_wasip1_threads: ${{ github.workspace }}/wasi-sdk/bin/llvm-ar
-        run: cargo test --target wasm32-wasip1-threads --no-run
+        run: |
+          export CC_wasm32_wasip1_threads="$WASI_SDK_PATH/bin/clang" CXX_wasm32_wasip1_threads="$WASI_SDK_PATH/bin/clang++"
+          export AR_wasm32_wasip1_threads="$WASI_SDK_PATH/bin/llvm-ar"
+          cargo test --target wasm32-wasip1-threads --no-run

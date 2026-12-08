@@ -48,6 +48,7 @@ zig build test --summary all            # Zig
 ```
 
 The C++ suite builds as `forkunion_test` and the C suite as `forkunion_test_c11`, plus a GCC nested-functions or Clang blocks variant where the compiler offers one.
+The WebAssembly presets build through `cmake/toolchain-wasm*.cmake`, each opening with the commands that set up its SDK and runner.
 Every case has a label that names the code under test, spelled as the code spells it:
 
 - a case over a runtime or template choice reads as a call with that choice, as `test_for_n_visits_each_task_once_and_again<make_distributed_pool_t>`;
@@ -238,4 +239,9 @@ Publishing starts every `release-<binding>.yml` at once, and each runs `check-re
 
 CI rows run inside the FatWheels images, pinned by digest, which carry every toolchain: see FatWheels' Scope for the vocabulary.
 A row chooses its compiler once, through the image default or `CC` and `CXX`, and never installs a compiler, edits `PATH` or `LD_LIBRARY_PATH` for one, or repeats it as `-D CMAKE_*_COMPILER`.
+CMake stops below GCC 15, Clang 22 or Visual Studio 2026, so no build file names a compiler version.
+A toolchain file states one target for any project: target facts, inputs through standard names such as `CC`, `CXX`, `CMAKE_SYSROOT` and one SDK root variable, limits and a runner.
+Presets set this project's options and cache knobs, never raw compiler or linker flags, and `cmake/forkunion_flags.cmake` turns those options into target flags.
+It also defines the `Check` build type that the `check` preset names, and keeps build paths out of every Release build.
+The hooks refuse a compiler version in a build file, raw flags in a preset, and a toolchain file that lacks its usage block or names a `FORKUNION_` option.
 This project's own dependencies, such as the benchmarks' Taskflow and the bindings' Rust and Mojo packages, install in its CI or vendor in its build, never in an image.
