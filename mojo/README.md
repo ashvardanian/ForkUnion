@@ -1,5 +1,8 @@
 # ForkUnion for Mojo
 
+Unlike `max.algorithm.parallelize`, which takes every hardware thread and offers no way to ask for fewer, ForkUnion's pool width is an argument.
+On a machine you are sharing, that is the difference between a speedup and a slowdown.
+
 ## Installation
 
 To integrate into your Mojo project, let Pixi build the package from source — there is no channel to add and no linker flag to pass:
@@ -77,5 +80,3 @@ for index in range(topology.compute_domains_count()):
 
 Handles release themselves, so there is no `defer` to forget — though Mojo destroys a value after its __last use__ rather than at the end of the scope, which is earlier than a Zig `defer` fires.
 
-Unlike `max.algorithm.parallelize`, which takes every hardware thread and offers no way to ask for fewer, ForkUnion's pool width is an argument.
-On a machine you are sharing, that is the difference between a speedup and a slowdown.

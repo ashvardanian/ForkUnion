@@ -101,7 +101,7 @@ int main(void) {
 
     int data[100] = {0};
     struct task_context ctx = { .data = data, .size = 100 };
-    fu_pool_for_n(pool, 100, process_task, &ctx);        // static scheduling
+    fu_pool_for_n(pool, 100, process_task, &ctx);         // static scheduling
     fu_pool_for_n_dynamic(pool, 100, process_task, &ctx); // dynamic scheduling
 
     fu_pool_delete(pool);

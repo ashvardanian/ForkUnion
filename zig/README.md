@@ -1,5 +1,7 @@
 # ForkUnion for Zig
 
+The Zig standard library no longer ships a fork-join pool at all; its replacement, `std.Io.Group`, allocates per task, grows its thread set lazily, runs work inline on the caller once saturated, and knows nothing about NUMA.
+
 ## Installation
 
 To integrate into your Zig project, let `zig fetch` pin the dependency and its content hash into `build.zig.zon`:
@@ -74,4 +76,3 @@ for (0..try topology.computeDomainsCount()) |index| {
 
 A compute domain, a memory domain, and a memory domain's OS id are three distinct types — `ComputeDomain`, `MemoryDomain`, and `MemoryDomainId` — exactly as in Rust and Mojo, so passing one where another belongs is a compile error rather than a silent read of the wrong node.
 
-The Zig standard library no longer ships a fork-join pool at all; its replacement, `std.Io.Group`, allocates per task, grows its thread set lazily, runs work inline on the caller once saturated, and knows nothing about NUMA.

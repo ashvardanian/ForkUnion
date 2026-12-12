@@ -92,9 +92,9 @@ The first part of that program may be responsible for sharding the incoming stre
 That part, in our simple example will be single-threaded:
 
 ```cpp
-#include <vector> // `std::vector`
-#include <span> // `std::span`
-#include <forkunion.hpp> // `linux_numa_allocator`, `machine_topology_t`, `distributed_pool_t`
+#include <vector>            // `std::vector`
+#include <span>              // `std::span`
+#include <forkunion.hpp>     // `linux_numa_allocator`, `machine_topology_t`, `distributed_pool_t`
 #include <numkong/spatial.h> // `nk_angular_f32_best`, `nk_f64_t`
 
 namespace fu = ashvardanian::forkunion;

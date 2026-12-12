@@ -1,13 +1,15 @@
 # ForkUnion for Rust
 
+Unlike Rayon, ForkUnion's parallel iterators don't depend on the global state and allow explicit control over the thread pool and scheduling strategy.
+
 ## Installation
 
 To integrate into your Rust project, add the following lines to Cargo.toml:
 
 ```toml
 [dependencies]
-forkunion = "4.0.0-rc.1"                                          # detect what the platform offers
-forkunion = { version = "4.0.0-rc.1", features = ["portable"] }   # STL thread pool only
+forkunion = "4.0.0-rc.1"                                                      # detect what the platform offers
+forkunion = { version = "4.0.0-rc.1", features = ["portable"] }               # STL thread pool only
 forkunion = { version = "4.0.0-rc.1", features = ["place-memory-on-domain"] } # require NUMA-aware allocations
 ```
 
@@ -99,7 +101,6 @@ For Rayon-style parallel iterators, import the `prelude` module and [check out r
 ## Parallel Iterators
 
 For Rayon-style ergonomics, use the parallel iterator API with the `prelude`.
-Unlike Rayon, ForkUnion's parallel iterators don't depend on the global state and allow explicit control over the thread pool and scheduling strategy.
 For statically shaped workloads, the default static scheduling is more efficient:
 
 ```rust
@@ -165,9 +166,9 @@ let maximum = (&data[..])
     .into_par_iter()
     .with_pool(&mut pool)
     .reduce(
-        || 0u64,                                     // initial value
+        || 0u64,                                      // initial value
         |acc, value, _, _| *acc = (*acc).max(*value), // fold function
-        |a, b| a.max(b)                              // combine function
+        |a, b| a.max(b)                               // combine function
     )?;
 ```
 
@@ -184,7 +185,7 @@ let total = (&data[..])
     .reduce_with_scratch(
         scratch.as_mut_slice(),
         |acc, value, _, _| acc.0 += *value,  // fold
-        |a, b| a.0 += b.0                 // combine in-place
+        |a, b| a.0 += b.0                    // combine in-place
     )?;
 ```
 

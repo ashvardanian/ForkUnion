@@ -8,7 +8,8 @@ name=forkunion_docs_$version out=build/forkunion_docs_$version
 rm -rf "$out" && mkdir -p "$out"/{doxygen,headers,rust,mojo}
 
 rm -rf build/xml && (cd docs && doxygen conf.dox) && cp -r build/xml/. "$out/doxygen"
-git ls-files c/forkunion/forkunion.h include/forkunion.hpp 'include/forkunion/*.hpp' | xargs cp --parents -t "$out/headers"
+git ls-files c/forkunion/forkunion.h cpp/forkunion/forkunion.hpp include/forkunion.hpp 'include/forkunion/*.hpp' |
+    xargs cp --parents -t "$out/headers"
 # Stable 1.100 emits rustdoc's JSON only behind `-Z unstable-options`, so this one step bootstraps it.
 RUSTC_BOOTSTRAP=1 cargo rustdoc --lib -- -Z unstable-options --output-format json
 cp "${CARGO_TARGET_DIR:-target}/doc/forkunion.json" "$out/rust/"

@@ -60,8 +60,10 @@ What the spread means - same binaries, same graph:
 - __The dynamic column is the claim architecture, ~92M one-vertex claims per pass__: ForkUnion claims from private `fetch_add` cursors, Rayon steals halves through its CAS deques, and OpenMP's and Taskflow's shared queues collapse - a 128-thread contention effect for OpenMP, whose queue survives the M5 Pro's 18 threads, while Taskflow's collapse reproduces even there.
 - __The two ForkUnion columns are the same pool underneath__: the scheduler, the graph, and the labels are bit-identical, so the gap between them - Rust ahead on SPR, behind on the M5 Pro - is compiler codegen of the compute loops, not the claims.
 
-> ¹ Parity, deliberately enforced: identical `-O3` + `target-cpu=native` on all sides, no LTO anywhere, unchecked hot loops in Rust, identical kernels, a 1-second warm-up, and the same one-vertex dynamic grain in every runtime.
+> ¹ Parity, deliberately enforced: identical `-O3` + `target-cpu=native` on all sides, no LTO anywhere, unchecked hot loops in Rust, identical kernels.
 > The finer per-benchmark protocol - scheduling equivalents and page-placement controls - lives in the `bench/nbody.*` and `bench/propagation.*` headers, and every setting with its default is listed in CONTRIBUTING.md.
+
+The parity also covers a 1-second warm-up and the same one-vertex dynamic grain in every runtime.
 
 You can rerun these benchmarks with the following commands:
 
@@ -138,17 +140,17 @@ __Reach for something else__ when you need task graphs, async I/O, futures and p
 
 The trade-offs line up like this, verified against each project's own source and documentation:
 
-| Property                        | ForkUnion                   | OpenMP            | Rayon                      | Taskflow         | oneTBB           |
-| :------------------------------ | :-------------------------- | :---------------- | :------------------------- | :--------------- | :--------------- |
-| Hot-path heap allocations       | __None__                    | ≈ None¹           | Per spawned task²          | Per task node    | Per task, pooled |
-| Syscalls to dispatch            | __None__                    | Spin, then futex  | Spin/yield, then futex     | Spin, then futex | Spin, then futex |
-| Dynamic-schedule primitive      | __`fetch_add` cursors__     | CAS retry loop³   | CAS deque⁴                 | CAS deque⁴       | CAS deque⁴       |
-| NUMA pinning & local allocators | __Yes__                     | Yes⁵              | No                         | No⁶              | Partial⁷         |
-| Hardware timed-wait             | __Yes__                     | x86 only, opt-in⁸ | No                         | No               | No               |
-| Languages                       | C++ · C · Rust · Zig · Mojo | C · C++ · Fortran | Rust                       | C++              | C++              |
-| Design center                   | Fork-join loops             | Loops + tasks     | Stealing tasks + iterators | Task-graph DAG   | Stealing tasks   |
+| Property                        | ForkUnion                   | OpenMP             | Rayon                      | Taskflow         | oneTBB           |
+| :------------------------------ | :-------------------------- | :----------------- | :------------------------- | :--------------- | :--------------- |
+| Hot-path heap allocations       | __None__                    | ≈ None ¹           | Per spawned task ²         | Per task node    | Per task, pooled |
+| Syscalls to dispatch            | __None__                    | Spin, then futex   | Spin/yield, then futex     | Spin, then futex | Spin, then futex |
+| Dynamic-schedule primitive      | __`fetch_add` cursors__     | CAS retry loop ³   | CAS deque ⁴                | CAS deque ⁴      | CAS deque ⁴      |
+| NUMA pinning & local allocators | __Yes__                     | Yes ⁵              | No                         | No ⁶             | Partial ⁷        |
+| Hardware timed-wait             | __Yes__                     | x86 only, opt-in ⁸ | No                         | No               | No               |
+| Languages                       | C++ · C · Rust · Zig · Mojo | C · C++ · Fortran  | Rust                       | C++              | C++              |
+| Design center                   | Fork-join loops             | Loops + tasks      | Stealing tasks + iterators | Task-graph DAG   | Stealing tasks   |
 
-> ¹ OpenMP reuses a persistent thread team, so a repeated `parallel for` over a fixed-size team does not re-create it; the per-region worksharing descriptor is reused but not provably allocation-free on every path.
+> ¹ OpenMP reuses a persistent thread team, so a repeated `parallel for` over a fixed-size team does not re-create it.
 > ² Rayon keeps `join` and parallel-iterator jobs on the stack, but `scope`/`spawn` heap-allocate one job per task, and the Chase-Lev deque grows on the heap under deep nesting.
 > ³ libgomp and libomp hand out `schedule(dynamic)` iterations with an atomic fetch-add plus a CAS retry loop.
 > ⁴ Rayon, Taskflow, and oneTBB all steal through a Chase-Lev deque, whose steal path is a CAS.
@@ -156,6 +158,8 @@ The trade-offs line up like this, verified against each project's own source and
 > ⁶ Taskflow exposes only a manual `WorkerInterface` hook for affinity, nothing automatic.
 > ⁷ oneTBB pins threads to a NUMA node via `task_arena` constraints, but does not place memory locally for you.
 > ⁸ Only LLVM/Intel `libomp` issues x86 `UMONITOR` / `UMWAIT`, gated behind `KMP_USER_LEVEL_MWAIT` and off by default; there is no Arm `WFET` or RISC-V `Zawrs` path in any OpenMP runtime.
+
+The per-region worksharing descriptor is reused but not provably allocation-free on every path.
 
 ### Locks & Mutexes
 
@@ -523,8 +527,8 @@ FORKUNION_PROPAGATION_CHECK=1 pixi run -e benchmarks propagation   # converge se
 The suite's own per-test durations are not wall clock — a pool's workers busy-wait, and the runner's clock counts that — so time the process rather than trusting them.
 
 ```bash
-pixi run -e portable test   # the STL thread pool only
-pixi run -e numa test       # require NUMA-aware allocations
+pixi run -e portable test                                    # the STL thread pool only
+pixi run -e numa test                                        # require NUMA-aware allocations
 mojo format mojo/forkunion/*.mojo test/*.mojo bench/*.mojo   # width pinned in pyproject.toml
 ```
 

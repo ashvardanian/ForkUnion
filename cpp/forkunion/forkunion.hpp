@@ -281,6 +281,8 @@ class pool_t {
 
     /**
      *  @brief Dispatches @p fork on every thread without blocking, for @c unsafe_join to wait on.
+     *  @param[in] fork The C callback each thread runs.
+     *  @param[in] context The pointer every call of @p fork receives.
      *  @param[out] generation Receives the token: 1 on an empty pool, whose caller ran @p fork.
      *  @note On thread 0 of an exclusive pool the fork ends before this returns, so its join
      *      returns at once; any other thread's slice is refused while a split dispatch holds it.
