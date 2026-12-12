@@ -291,6 +291,18 @@ class lifetime_t {
         return claimed_<micro_yield_type_, atomic_ref_template_>();
     }
 
+    /** Returns once at most @p allowed calls are inside an open handle, by capped waits alone:
+     *  only a closed word wakes parked waiters, so this never parks. */
+    template <typename micro_yield_type_ = preferred_yield_t,
+              template <typename> class atomic_ref_template_ = preferred_atomic_ref>
+    void wait_calls(std::uint32_t const allowed) noexcept {
+        atomic_ref_template_<std::uint32_t> const word(word_);
+        micro_yield_type_ micro_yield;
+        for (std::uint32_t seen = word.load(std::memory_order_acquire); (seen & calls_mask_k) > allowed;
+             seen = word.load(std::memory_order_acquire))
+            micro_yield(&word_, seen, std::size_t {0}, wait_capped_t {});
+    }
+
     /** The claimer is done releasing, so a close or a last child waiting on it may proceed. */
     template <typename micro_yield_type_ = preferred_yield_t,
               template <typename> class atomic_ref_template_ = preferred_atomic_ref>

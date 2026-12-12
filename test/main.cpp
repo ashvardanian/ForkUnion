@@ -2654,6 +2654,12 @@ static case_result_t test_lifetime_releases_once() noexcept {
     expect_true(!idle_lifetime.enter<waiter_type_, atomic_ref_>());
     expect_true(!idle_lifetime.enter_child<waiter_type_, atomic_ref_>());
 
+    fu::lifetime_t busy_lifetime;
+    expect_true(busy_lifetime.enter<waiter_type_, atomic_ref_>());
+    busy_lifetime.wait_calls<waiter_type_, atomic_ref_>(1);
+    busy_lifetime.leave<waiter_type_, atomic_ref_>();
+    busy_lifetime.wait_calls<waiter_type_, atomic_ref_>(0);
+
     fu::lifetime_t parent_lifetime;
     expect_true(parent_lifetime.enter_child<waiter_type_, atomic_ref_>());
     expect_true(parent_lifetime.enter_child<waiter_type_, atomic_ref_>());
