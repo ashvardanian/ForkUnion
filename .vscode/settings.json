@@ -93,6 +93,7 @@
   ],
   "files.associations": {
     "*.cmake.in": "cmake",
+    "*.star": "python",
     "__bit_reference": "cpp",
     "__config": "cpp",
     "__debug": "cpp",
