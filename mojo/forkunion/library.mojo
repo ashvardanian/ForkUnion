@@ -14,7 +14,7 @@ Author: Ash Vardanian
 Date: August 22, 2026
 """
 
-from std.ffi import DEFAULT_RTLD, RTLD, OwnedDLHandle, __fn_type_is_cabi, c_int, c_size_t
+from std.ffi import default_rtld, RTLD, OwnedDLHandle, __fn_type_is_cabi, c_int, c_size_t
 from std.memory import ArcPointer
 
 from forkunion.allocators import (
@@ -88,9 +88,9 @@ def _resolve[
     stale library name the symbol it is missing instead of dying without a message.
     """
     comptime assert __fn_type_is_cabi[Signature](), 'the signature must carry abi("C")'
-    if case .Some(address) = handle.get_symbol[NoneType](name):
-        return Pointer(to=address).unsafe_bitcast[Signature]()[]
-    raise Error(.SYMBOL_MISSING, name)
+    guard case .some(address) = handle.get_symbol[NoneType](name) else:
+        raise Error(.SYMBOL_MISSING, name)
+    return Pointer(to=address).unsafe_bitcast[Signature]()[]
 
 
 struct Symbols:
@@ -311,7 +311,7 @@ struct _Loaded:
         try:
             # A release reads its entry point, then drops the last `Library` before the call, so
             # the final `dlclose` must leave the code mapped.
-            self.handle = OwnedDLHandle(String(_LIBRARY_FILE), DEFAULT_RTLD | RTLD.NODELETE)
+            self.handle = OwnedDLHandle(String(_LIBRARY_FILE), default_rtld | RTLD.NODELETE)
         except:
             raise Error(.LIBRARY_MISSING, _LIBRARY_FILE)
         self.symbols = Symbols(self.handle)

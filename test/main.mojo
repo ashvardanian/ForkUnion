@@ -69,6 +69,8 @@ def _stream_key(seed: UInt64, name: String, index: UInt64 = 0) -> UInt64:
     for byte in name.as_bytes():
         hashed = (hashed ^ UInt64(byte)) * 0x100000001B3
     return _split_mix_bits(_split_mix_bits(seed ^ hashed) + index)
+
+
 # endregion Shared Testing
 
 
@@ -188,6 +190,7 @@ def test_capabilities_are_reported_and_nameable() raises:
         comptime_capabilities(library) != Capabilities.NONE,
         "a build reports something",
     )
+    assert_true(name_capabilities(library, Capabilities.NONE) == "", "an empty mask names no features")
     var named = name_capabilities(library, runtime_capabilities(library))
     assert_true(named.byte_length() > 0, "the runtime mask renders as non-empty text")
 

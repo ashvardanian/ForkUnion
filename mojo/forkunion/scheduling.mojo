@@ -413,12 +413,12 @@ struct Pool:
             `Error` if the pool was never spawned, or the core refuses the dispatch.
         """
 
-        def trampoline(carried: Context, task: c_size_t, thread: c_size_t, domain: c_size_t) abi("C"):
-            work(Int(task), ThreadInDomain(Int(thread), Int(domain)), carried.unsafe_bitcast[Scratch]()[])
+        # Cross the C boundary once per worker so Mojo can inline work into the task loop.
+        def run_slice(tasks: TasksRange, at: ThreadInDomain, mut state: Scratch):
+            for task in tasks:
+                work(task, at, state)
 
-        var status = self.library.symbols().pool_for_n(self.handle, c_size_t(n), trampoline, _erase(scratch))
-        if status != 0:
-            raise Error(ErrorKind.of(status), "fu_pool_for_n")
+        self.for_slices[run_slice](n, scratch)
 
     def for_n_dynamic[
         Scratch: AnyType,

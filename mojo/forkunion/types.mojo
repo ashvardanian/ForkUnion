@@ -176,9 +176,9 @@ def bytes_for_elements(count: Int, element_bytes: Int) raises Error -> Int:
         The exact product, because the overflowing case raises rather than truncating.
 
     Raises:
-        With `INVALID_ARGUMENT`, when the product would exceed `Int.MAX`.
+        With `INVALID_ARGUMENT`, when the product would exceed `Int.max`.
     """
-    if element_bytes != 0 and count > Int.MAX // element_bytes:
+    if element_bytes != 0 and count > Int.max // element_bytes:
         raise Error(.INVALID_ARGUMENT, "the element count times the element size would wrap")
     return count * element_bytes
 

@@ -405,27 +405,17 @@ def name_capabilities(library: Library, capabilities: Capabilities) raises Error
         `Error` if the core refuses the rendering, which a buffer it cannot write does with
         `INVALID_ARGUMENT`.
     """
-    var buffer = List[UInt8](length=_NAME_BUFFER_BYTES, fill=0)
-    # Stack storage the C side writes through; see `_OutSize` for why the origin is `Any`.
-    var out = stack_allocation[1, c_size_t]()
-    out[unsafe_offset=0] = c_size_t(0)
+    var buffer = Array[UInt8, _NAME_BUFFER_BYTES](fill=0)
+    var written = c_size_t(0)
     var status = library.symbols().name_capabilities(
         c_int(Int(capabilities.bits)),
         buffer.unsafe_ptr().unsafe_bitcast[Int8]().unsafe_origin_cast[MutAnyOrigin](),
         c_size_t(_NAME_BUFFER_BYTES),
-        out.unsafe_origin_cast[MutAnyOrigin](),
+        Pointer(to=written).unsafe_origin_cast[MutAnyOrigin](),
     )
     if status != 0:
         raise Error(ErrorKind.of(status), "fu_name_capabilities")
-    var written = Int(out[unsafe_offset=0])
-    # The C side null-terminates and truncates to fit, so clamp before trusting the count, and stop
-    # at the terminator in case it wrote one early.
-    var length = min(written, _NAME_BUFFER_BYTES)
-    for index in range(length):
-        if buffer[index] == 0:
-            length = index
-            break
-    return String(unsafe_from_utf8=Span[UInt8, origin_of(buffer)](unsafe_ptr=buffer.unsafe_ptr(), length=length))
+    return String(unsafe_from_utf8=Span(buffer)[: Int(written)])
 
 
 def comptime_capabilities_string(library: Library) raises Error -> String:

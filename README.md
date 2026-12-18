@@ -385,7 +385,7 @@ How the suites are laid out, the settings they read, and how to write a case are
 Toolchain floors, never caps.
 The header and the pre-compiled libraries need a C++23 compiler: GCC 15, Clang 22 with libstdc++ 15 or libc++ 22, Xcode 26 or VS 2026.
 Building from source needs CMake 4.3, which `pip install cmake` provides where the system package is older.
-The C ABI needs __C99__, and the build tooling __Rust 1.100__, __Zig 0.16__, and __Mojo 1.2__.
+The C ABI needs __C99__, and the build tooling __Rust 1.100__, __Zig 0.16__, and __Mojo 1.3__.
 
 To run the C++ tests, use the CMake presets CI uses; `cmake --list-presets` shows the ones this machine can build:
 

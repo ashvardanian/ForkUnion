@@ -144,9 +144,7 @@ def fixed(value: Float64, decimals: Int) -> String:
     var scaled = Int(value * Float64(scale) + 0.5)
     var whole = String(scaled // scale)
     var fraction = String(scaled % scale)
-    while fraction.byte_length() < decimals:
-        fraction = String("0") + fraction
-    return whole + "." + fraction
+    return whole + "." + "0" * (decimals - fraction.byte_length()) + fraction
 
 
 def spell_rate(label: String, per_second: Float64) -> String:
