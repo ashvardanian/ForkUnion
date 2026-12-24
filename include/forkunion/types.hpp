@@ -68,9 +68,8 @@
 /** Layer 1 is identity: where are we? Derived once, from compiler predefines, and used only to
  *  derive the capabilities below. Nothing else in the library may ask @c __linux__ again. Identity
  *  is the kernel ABI - pthreads, @c sched_setaffinity, @c gettid, @c /proc, @c /sys - which Android
- *  shares in full, and which is all the capabilities below now ask for. What Bionic lacks is GLibC,
- *  and that is the separate @c FORKUNION_HAS_GLIBC_ axis below; it gates no capability, because
- *  none is glibc's to grant. */
+ *  shares, except for calls its app sandbox forbids. What Bionic lacks is GLibC, and that is the
+ *  separate @c FORKUNION_HAS_GLIBC_ axis below, which gates no capability, as glibc grants none. */
 #if defined(__linux__)
 #define FORKUNION_OS_LINUX_ 1
 #else
@@ -79,7 +78,8 @@
 
 /** A Bionic sub-identity of Linux: Android shares the kernel ABI but not every GLibC extension, so
  *  the handful of capabilities that differ - affinity, whose @c pthread_setaffinity_np Bionic lacks
- *  before NDK 36 - key on this rather than re-asking @c __ANDROID__ at the use site. */
+ *  before NDK 36, and memory placement, whose @c mbind gets an app killed by its sandbox - key on
+ *  this rather than re-asking @c __ANDROID__ at the use site. */
 #if defined(__ANDROID__)
 #define FORKUNION_OS_ANDROID_ 1
 #else
@@ -236,8 +236,9 @@
 
 /** Linux places with @c mbind; Windows with @c VirtualAllocExNuma; FreeBSD sets the thread's
  *  @c domainset to a PREFER policy and first-touches. Same capability, named for the facility. */
-#define FORKUNION_WITH_PLACE_MEMORY_ON_DOMAIN \
-    ((FORKUNION_OS_LINUX_ || FORKUNION_OS_WINDOWS_ || FORKUNION_OS_FREEBSD_) && FORKUNION_WITH_TOPOLOGY)
+#define FORKUNION_WITH_PLACE_MEMORY_ON_DOMAIN                                                               \
+    (((FORKUNION_OS_LINUX_ && !FORKUNION_OS_ANDROID_) || FORKUNION_OS_WINDOWS_ || FORKUNION_OS_FREEBSD_) && \
+     FORKUNION_WITH_TOPOLOGY)
 #endif
 
 /**
