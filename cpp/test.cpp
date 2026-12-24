@@ -24,7 +24,7 @@
 #include <string>          // `std::string`
 #include <string_view>     // `std::string_view` - the settings' names
 #include <thread>          // `std::thread`, `std::this_thread::yield` - the drain and the bounded waits
-#include <type_traits>     // `std::is_enum_v`, `std::invoke_result_t` - case results, printed operands
+#include <type_traits>     // `std::is_enum_v`, `std::invoke_result_t`, `std::is_convertible_v` - case results, handles
 #include <utility>         // `std::move`
 #include <vector>          // `std::vector`
 
@@ -138,6 +138,14 @@ static_assert(fu::default_threads_count(4) == 4,
 static_assert(fu::default_threads_count(9) == 8, "The idle share rounds down, so nine cores idle only one");
 static_assert(fu::default_threads_count(64) == 56,
               "Large machines leave one core in eight to the kernel and the caller's other threads");
+
+/*  The C handles name distinct record types, so a swapped argument fails to compile. */
+static_assert(!std::is_convertible_v<fu_pool_t, fu_topology_t> && !std::is_convertible_v<fu_topology_t, fu_pool_t>,
+              "A pool and a topology handle never convert into each other");
+static_assert(!std::is_convertible_v<fu_fabric_t, fu_topology_t> && !std::is_convertible_v<fu_topology_t, fu_fabric_t>,
+              "A fabric and a topology handle never convert into each other");
+static_assert(!std::is_convertible_v<fu_fabric_t, fu_pool_t> && !std::is_convertible_v<fu_pool_t, fu_fabric_t>,
+              "A fabric and a pool handle never convert into each other");
 
 /** Counts one fork of the C ABI into the @c std::size_t its context addresses. */
 static void count_fork(fu_lambda_context_t context, std::size_t, std::size_t) noexcept {

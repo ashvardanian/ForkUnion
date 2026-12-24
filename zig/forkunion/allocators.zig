@@ -26,7 +26,7 @@ extern fn fu_allocate_at_least_on_domain_id(
 ) c_int;
 extern fn fu_free_on_domain_id(memory_domain_id: i32, pointer: *anyopaque, bytes: usize) void;
 extern fn fu_allocate_symmetric(
-    topology: *anyopaque,
+    topology: *types.TopologyHandle,
     bytes_per_domain: usize,
     stride_bytes: *usize,
     memory_domains_count: *usize,

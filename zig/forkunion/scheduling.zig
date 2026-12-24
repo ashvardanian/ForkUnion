@@ -22,61 +22,61 @@ const IndexedSplit = types.IndexedSplit;
 const ThreadInDomain = types.ThreadInDomain;
 const TasksRange = types.TasksRange;
 
-extern fn fu_pool_new(name: ?[*:0]const u8, allowed: u32, pool_out: *?*anyopaque) c_int;
-extern fn fu_pool_delete(pool: *anyopaque) void;
-extern fn fu_pool_spawn(topology: *anyopaque, pool: *anyopaque, threads: usize, exclusivity: c_int) c_int;
-extern fn fu_pool_spawn_on(topology: *anyopaque, pool: *anyopaque, compute_domain_index: usize, threads: usize, exclusivity: c_int) c_int;
-extern fn fu_pool_terminate(pool: *anyopaque) void;
-extern fn fu_pool_nap(pool: *anyopaque) void;
-extern fn fu_pool_sleep(pool: *anyopaque, micros: usize) void;
-extern fn fu_pool_caller_exclusivity(pool: *anyopaque, exclusivity_out: *c_int) c_int;
-extern fn fu_pool_capabilities(pool: *anyopaque, capabilities_out: *u32) c_int;
-extern fn fu_pool_threads_count(pool: *anyopaque, out: *usize) c_int;
-extern fn fu_pool_compute_domains_count(pool: *anyopaque, out: *usize) c_int;
-extern fn fu_pool_threads_count_in(pool: *anyopaque, compute_domain_index: usize, out: *usize) c_int;
-extern fn fu_pool_locate_thread_in(pool: *anyopaque, global_thread_index: usize, compute_domain_index: usize, out: *usize) c_int;
+extern fn fu_pool_new(name: ?[*:0]const u8, allowed: u32, pool_out: *?*types.PoolHandle) c_int;
+extern fn fu_pool_delete(pool: *types.PoolHandle) void;
+extern fn fu_pool_spawn(topology: *types.TopologyHandle, pool: *types.PoolHandle, threads: usize, exclusivity: c_int) c_int;
+extern fn fu_pool_spawn_on(topology: *types.TopologyHandle, pool: *types.PoolHandle, compute_domain_index: usize, threads: usize, exclusivity: c_int) c_int;
+extern fn fu_pool_terminate(pool: *types.PoolHandle) void;
+extern fn fu_pool_nap(pool: *types.PoolHandle) void;
+extern fn fu_pool_sleep(pool: *types.PoolHandle, micros: usize) void;
+extern fn fu_pool_caller_exclusivity(pool: *types.PoolHandle, exclusivity_out: *c_int) c_int;
+extern fn fu_pool_capabilities(pool: *types.PoolHandle, capabilities_out: *u32) c_int;
+extern fn fu_pool_threads_count(pool: *types.PoolHandle, out: *usize) c_int;
+extern fn fu_pool_compute_domains_count(pool: *types.PoolHandle, out: *usize) c_int;
+extern fn fu_pool_threads_count_in(pool: *types.PoolHandle, compute_domain_index: usize, out: *usize) c_int;
+extern fn fu_pool_locate_thread_in(pool: *types.PoolHandle, global_thread_index: usize, compute_domain_index: usize, out: *usize) c_int;
 
 extern fn fu_pool_for_threads(
-    pool: *anyopaque,
+    pool: *types.PoolHandle,
     callback: *const fn (?*anyopaque, usize, usize) callconv(.c) void,
     context: ?*anyopaque,
 ) c_int;
 extern fn fu_pool_for_n(
-    pool: *anyopaque,
+    pool: *types.PoolHandle,
     n: usize,
     callback: *const fn (?*anyopaque, usize, usize, usize) callconv(.c) void,
     context: ?*anyopaque,
 ) c_int;
 extern fn fu_pool_for_n_dynamic(
-    pool: *anyopaque,
+    pool: *types.PoolHandle,
     n: usize,
     callback: *const fn (?*anyopaque, usize, usize, usize) callconv(.c) void,
     context: ?*anyopaque,
 ) c_int;
 extern fn fu_pool_for_slices(
-    pool: *anyopaque,
+    pool: *types.PoolHandle,
     n: usize,
     callback: *const fn (?*anyopaque, usize, usize, usize, usize) callconv(.c) void,
     context: ?*anyopaque,
 ) c_int;
 
 extern fn fu_pool_unsafe_for_threads(
-    pool: *anyopaque,
+    pool: *types.PoolHandle,
     callback: *const fn (?*anyopaque, usize, usize) callconv(.c) void,
     context: ?*anyopaque,
     generation_out: *usize,
 ) c_int;
-extern fn fu_pool_is_complete(pool: *anyopaque, generation: usize, complete_out: *c_int) c_int;
-extern fn fu_pool_unsafe_join(pool: *anyopaque, generation: usize) void;
+extern fn fu_pool_is_complete(pool: *types.PoolHandle, generation: usize, complete_out: *c_int) c_int;
+extern fn fu_pool_unsafe_join(pool: *types.PoolHandle, generation: usize) void;
 
-extern fn fu_fabric_new(fabric_out: *?*anyopaque) c_int;
-extern fn fu_fabric_delete(fabric: *anyopaque) void;
-extern fn fu_fabric_harvest(topology: *anyopaque, pool: *anyopaque, fabric: *anyopaque) c_int;
-extern fn fu_fabric_memory_latency(fabric: *anyopaque, compute_domain_index: usize, memory_domain_index: usize, out: *usize) c_int;
-extern fn fu_fabric_memory_bandwidth(fabric: *anyopaque, compute_domain_index: usize, memory_domain_index: usize, out: *usize) c_int;
-extern fn fu_fabric_memory_distance(fabric: *anyopaque, compute_domain_index: usize, memory_domain_index: usize, out: *usize) c_int;
-extern fn fu_fabric_memory_level_in(fabric: *anyopaque, memory_domain_index: usize, out: *usize) c_int;
-extern fn fu_fabric_memory_levels_count(fabric: *anyopaque, out: *usize) c_int;
+extern fn fu_fabric_new(fabric_out: *?*types.FabricHandle) c_int;
+extern fn fu_fabric_delete(fabric: *types.FabricHandle) void;
+extern fn fu_fabric_harvest(topology: *types.TopologyHandle, pool: *types.PoolHandle, fabric: *types.FabricHandle) c_int;
+extern fn fu_fabric_memory_latency(fabric: *types.FabricHandle, compute_domain_index: usize, memory_domain_index: usize, out: *usize) c_int;
+extern fn fu_fabric_memory_bandwidth(fabric: *types.FabricHandle, compute_domain_index: usize, memory_domain_index: usize, out: *usize) c_int;
+extern fn fu_fabric_memory_distance(fabric: *types.FabricHandle, compute_domain_index: usize, memory_domain_index: usize, out: *usize) c_int;
+extern fn fu_fabric_memory_level_in(fabric: *types.FabricHandle, memory_domain_index: usize, out: *usize) c_int;
+extern fn fu_fabric_memory_levels_count(fabric: *types.FabricHandle, out: *usize) c_int;
 
 /// Rejects a callback the trampoline cannot call, before instantiation buries the reason under a
 /// generic-expansion trace. Only the shape is checked - argument coercion is left to the call
@@ -149,7 +149,7 @@ pub const PoolOptions = struct {
 
 /// Thread pool for fork-join parallelism
 pub const Pool = struct {
-    handle: *anyopaque,
+    handle: *types.PoolHandle,
 
     /// Spawns a pool onto `topo`, per `options`.
     ///
@@ -165,7 +165,7 @@ pub const Pool = struct {
         else
             null;
 
-        var new_handle: ?*anyopaque = null;
+        var new_handle: ?*types.PoolHandle = null;
         try types.check(fu_pool_new(name_z, @bitCast(options.allowed), &new_handle));
         const handle = new_handle orelse return Error.BadAlloc;
         errdefer fu_pool_delete(handle);
@@ -471,11 +471,11 @@ pub const Pool = struct {
 /// it needs so the topology may be freed after. Before a harvest every query answers 0, and
 /// `memoryLevelsCount` answers 1.
 pub const Fabric = struct {
-    handle: *anyopaque,
+    handle: *types.FabricHandle,
 
     /// Creates an empty, unharvested fabric.
     pub fn init() Error!Fabric {
-        var new_handle: ?*anyopaque = null;
+        var new_handle: ?*types.FabricHandle = null;
         try types.check(fu_fabric_new(&new_handle));
         return .{ .handle = new_handle orelse return Error.BadAlloc };
     }

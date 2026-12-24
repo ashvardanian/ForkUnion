@@ -24,8 +24,33 @@ from std.sys import size_of
 
 # region Pointers
 
-comptime _Handle = Pointer[NoneType, MutUntrackedOrigin]
-"""An opaque `fu_topology_t`, `fu_pool_t`, or `fu_fabric_t`."""
+
+struct _TopologyRecord:
+    """The record a C `fu_topology_t` points at, which only the core reads."""
+
+    pass
+
+
+struct _PoolRecord:
+    """The record a C `fu_pool_t` points at, which only the core reads."""
+
+    pass
+
+
+struct _FabricRecord:
+    """The record a C `fu_fabric_t` points at, which only the core reads."""
+
+    pass
+
+
+comptime _TopologyHandle = Pointer[_TopologyRecord, MutUntrackedOrigin]
+"""An opaque `fu_topology_t`."""
+
+comptime _PoolHandle = Pointer[_PoolRecord, MutUntrackedOrigin]
+"""An opaque `fu_pool_t`."""
+
+comptime _FabricHandle = Pointer[_FabricRecord, MutUntrackedOrigin]
+"""An opaque `fu_fabric_t`."""
 
 comptime Context = Pointer[NoneType, MutUntrackedOrigin]
 """The type-punned callback context the C API carries through a dispatch."""

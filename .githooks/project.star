@@ -1,7 +1,7 @@
 # ForkUnion's own checks, behind the settings the shared checks read.
 
 settings(
-    shared_sha256 = "8e8298b7509586725835b62c43c46aef4c13a4cbfe1938dc0e2af66836010c3e",
+    shared_sha256 = "7e3609335d6254dfb871bcb83d52daba73d75f797338d9f9877fc88081ac1ad4",
     project_name = "ForkUnion",
     project_namespace = "ashvardanian::forkunion",
     project_include_prefix = "forkunion",
@@ -76,6 +76,8 @@ settings(
         {"kind": "line", "path": "include/forkunion/types.hpp", "text": "#define FORKUNION_VERSION_PATCH {patch}", "label": "include/forkunion/types.hpp:PATCH"},
         {"kind": "line", "path": "mojo/forkunion/library.mojo", "text": "comptime BINDING_MAJOR = {major}"},
     ],
+    # The functions that recover the record behind an opaque handle, which alone may cast it.
+    pointer_view_helpers = ["upcast_[a-z_]+"],
     # Paths no check judges: the selftest carries one violation per check by design.
     judging_exempt = [".githooks/selftest", ".githooks/*.star"],
 )

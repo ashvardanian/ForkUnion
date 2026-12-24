@@ -19,7 +19,7 @@ from forkunion.types import (
     ComputeDomain,
     Error,
     ErrorKind,
-    _Handle,
+    _TopologyHandle,
     MemoryDomain,
     MemoryDomainId,
     OutBytes,
@@ -39,16 +39,16 @@ comptime NameCapabilities = def(c_int, OutBytes, c_size_t, _OutSize) thin abi("C
 comptime TopologyNew = def(OutHandle) thin abi("C") -> c_int
 """`fu_topology_new`: harvests the machine description, writing the handle out."""
 
-comptime TopologyDelete = def(_Handle) thin abi("C") -> None
+comptime TopologyDelete = def(_TopologyHandle) thin abi("C") -> None
 """`fu_topology_delete`: releases a harvested topology, and tolerates a null handle."""
 
-comptime TopologyCount = def(_Handle, _OutSize) thin abi("C") -> c_int
+comptime TopologyCount = def(_TopologyHandle, _OutSize) thin abi("C") -> c_int
 """`fu_logical_cores_count` and every other whole-machine count: one `size_t` written out."""
 
-comptime TopologyCountIn = def(_Handle, c_size_t, _OutSize) thin abi("C") -> c_int
+comptime TopologyCountIn = def(_TopologyHandle, c_size_t, _OutSize) thin abi("C") -> c_int
 """`fu_logical_cores_count_in` and every other per-domain count, taking a dense domain index."""
 
-comptime MemoryDomainIdAt = def(_Handle, c_size_t, Pointer[Int32, MutAnyOrigin]) thin abi("C") -> c_int
+comptime MemoryDomainIdAt = def(_TopologyHandle, c_size_t, Pointer[Int32, MutAnyOrigin]) thin abi("C") -> c_int
 """`fu_memory_domain_id_at_index`: resolves a dense memory-domain index to the OS id."""
 
 comptime MemoryDomainIdOfPci = def(_CString, Pointer[Int32, MutAnyOrigin]) thin abi("C") -> c_int
@@ -66,7 +66,7 @@ struct Topology:
 
     var library: Library
     """The loaded core, kept so the release can still reach `fu_topology_delete`."""
-    var handle: _Handle
+    var handle: _TopologyHandle
     """The `fu_topology_t` this struct owns, non-null for as long as it lives."""
 
     def __init__(out self, library: Library) raises Error:
@@ -91,14 +91,14 @@ struct Topology:
         var address = out[unsafe_offset=0]
         if status != 0:
             raise Error(ErrorKind.of(status), "fu_topology_new")
-        self.handle = _Handle(unsafe_from_address=address)
+        self.handle = _TopologyHandle(unsafe_from_address=address)
 
     def __deinit__(deinit self):
         """Releases the harvested description; the loader reference goes with it."""
         self.library.symbols().topology_delete(self.handle)
 
     @inline(.always)
-    def _count(self, symbol: def(_Handle, _OutSize) thin abi("C") -> c_int) raises Error -> Int:
+    def _count(self, symbol: def(_TopologyHandle, _OutSize) thin abi("C") -> c_int) raises Error -> Int:
         """Runs a `(handle) -> status` query; the answer is meaningful only on success."""
         var out = stack_allocation[1, c_size_t]()
         out[unsafe_offset=0] = c_size_t(0)
@@ -110,7 +110,7 @@ struct Topology:
     @inline(.always)
     def _count_in(
         self,
-        symbol: def(_Handle, c_size_t, _OutSize) thin abi("C") -> c_int,
+        symbol: def(_TopologyHandle, c_size_t, _OutSize) thin abi("C") -> c_int,
         index: Int,
     ) raises Error -> Int:
         """Runs a `(handle, index) -> status` lookup; an index this machine lacks is a failure."""

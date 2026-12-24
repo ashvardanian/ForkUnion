@@ -95,6 +95,15 @@ pub const default_alignment: usize = switch (@import("builtin").cpu.arch) {
     else => 128,
 };
 
+/// The record a C `fu_topology_t` points at, which only the core reads.
+pub const TopologyHandle = opaque {};
+
+/// The record a C `fu_pool_t` points at, which only the core reads.
+pub const PoolHandle = opaque {};
+
+/// The record a C `fu_fabric_t` points at, which only the core reads.
+pub const FabricHandle = opaque {};
+
 /// A dense compute-domain index, in `0..Topology.computeDomainsCount()`.
 ///
 /// A distinct type from `MemoryDomain` because the two index different axes of the machine and the

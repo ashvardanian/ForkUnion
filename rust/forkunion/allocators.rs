@@ -15,7 +15,7 @@ use core::slice;
 
 use crate::parallel::{ParallelSlice, ParallelSliceMut};
 use crate::topology::{MemoryDomain, MemoryDomainId, Topology};
-use crate::types::{DEFAULT_ALIGNMENT, Error, Result, Status, SyncMutPtr, bytes_for_elements};
+use crate::types::{DEFAULT_ALIGNMENT, Error, Result, Status, SyncMutPtr, TopologyHandle, bytes_for_elements};
 
 // C FFI declarations
 unsafe extern "C" {
@@ -29,7 +29,7 @@ unsafe extern "C" {
     fn fu_allocate_on_domain_id(memory_domain_id: i32, bytes: usize, memory_out: *mut *mut c_void) -> c_int;
     fn fu_free_on_domain_id(memory_domain_id: i32, pointer: *mut c_void, bytes: usize);
     fn fu_allocate_symmetric(
-        topology: *mut c_void,
+        topology: *mut TopologyHandle,
         bytes_per_domain: usize,
         stride_bytes: *mut usize,
         memory_domains_count: *mut usize,

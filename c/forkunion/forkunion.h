@@ -54,6 +54,7 @@
  *  The C header wraps the best-fit pre-compiled instantiation of the C++ templates. The machine
  *  topology lives in an explicit @c fu_topology_t handle you build and thread through the API.
  *  Under the hood, a @c fu_pool_t is a @c flat_pool, a @c colocated_pool, or a @c distributed_pool.
+ *  The compiler refuses one handle type passed for another, but nothing detects a deleted one.
  *  For advanced usage, prefer the core C++ library.
  *
  *  The next layer of logic is for basic index-addressable tasks. It includes basic parallel loops:
@@ -192,13 +193,13 @@ char const *fu_status_to_string(fu_status_t status);
 #define FORKUNION_CAPABILITIES_NAME_CAPACITY 512
 
 /** Opaque, cross-platform handle for the machine topology; immutable once constructed. */
-typedef void *fu_topology_t;
+typedef struct fu_topology_handle_t *fu_topology_t;
 
 /** Opaque, cross-platform thread-pool handle, either flat, colocated, or distributed. */
-typedef void *fu_pool_t;
+typedef struct fu_pool_handle_t *fu_pool_t;
 
 /** Opaque handle for the measured memory fabric - latencies, bandwidths, tiers, distances. */
-typedef void *fu_fabric_t;
+typedef struct fu_fabric_handle_t *fu_fabric_t;
 
 /** Type-punned pointer to a user-defined callback context. */
 typedef void *fu_lambda_context_t;

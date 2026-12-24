@@ -22,7 +22,7 @@ from forkunion.types import (
     ComputeDomain,
     Error,
     ErrorKind,
-    _Handle,
+    _TopologyHandle,
     MemoryDomain,
     MemoryDomainId,
     OutAddress,
@@ -40,9 +40,9 @@ comptime AllocateAtLeastOnDomain = def(c_int, c_size_t, _OutSize, _OutSize, OutA
 comptime FreeOnDomain = def(c_int, Pointer[Int8, MutUntrackedOrigin], c_size_t) thin abi("C") -> None
 """`fu_free_on_domain_id`: releases pages, and needs the byte count the placement reported back."""
 
-comptime AllocateSymmetric = def(_Handle, c_size_t, _OutSize, _OutSize, _OutSize, _OutSize, OutAddress) thin abi(
-    "C"
-) -> c_int
+comptime AllocateSymmetric = def(
+    _TopologyHandle, c_size_t, _OutSize, _OutSize, _OutSize, _OutSize, OutAddress
+) thin abi("C") -> c_int
 """`fu_allocate_symmetric`: one mapping striped over every domain, reporting stride, slices, total, and page."""
 
 comptime FreeSymmetric = def(Pointer[Int8, MutUntrackedOrigin], c_size_t) thin abi("C") -> None

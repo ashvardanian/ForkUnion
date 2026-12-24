@@ -12,91 +12,94 @@ use core::marker::PhantomData;
 
 use crate::parallel::{ParallelIterator, ParallelSchedule};
 use crate::topology::{CallerExclusivity, Capabilities, ComputeDomain, MemoryDomain, Topology};
-use crate::types::{Error, Result, Status, SyncMutPtr, TasksRange, ThreadInDomain};
+use crate::types::{
+    Error, FabricHandle, PoolHandle, Result, Status, SyncMutPtr, TasksRange, ThreadInDomain, TopologyHandle,
+};
 
 unsafe extern "C" {
-    fn fu_pool_new(name: *const c_char, allowed: u32, pool_out: *mut *mut c_void) -> c_int;
-    fn fu_pool_delete(pool: *mut c_void);
-    fn fu_pool_spawn(topology: *mut c_void, pool: *mut c_void, threads: usize, exclusivity: c_int) -> c_int;
+    fn fu_pool_new(name: *const c_char, allowed: u32, pool_out: *mut *mut PoolHandle) -> c_int;
+    fn fu_pool_delete(pool: *mut PoolHandle);
+    fn fu_pool_spawn(topology: *mut TopologyHandle, pool: *mut PoolHandle, threads: usize, exclusivity: c_int)
+    -> c_int;
     fn fu_pool_spawn_on(
-        topology: *mut c_void,
-        pool: *mut c_void,
+        topology: *mut TopologyHandle,
+        pool: *mut PoolHandle,
         compute_domain_index: usize,
         threads: usize,
         exclusivity: c_int,
     ) -> c_int;
-    fn fu_pool_caller_exclusivity(pool: *mut c_void, exclusivity_out: *mut c_int) -> c_int;
-    fn fu_pool_compute_domains_count(pool: *mut c_void, count_out: *mut usize) -> c_int;
-    fn fu_pool_threads_count_in(pool: *mut c_void, compute_domain_index: usize, threads_out: *mut usize) -> c_int;
-    fn fu_pool_threads_count(pool: *mut c_void, threads_out: *mut usize) -> c_int;
+    fn fu_pool_caller_exclusivity(pool: *mut PoolHandle, exclusivity_out: *mut c_int) -> c_int;
+    fn fu_pool_compute_domains_count(pool: *mut PoolHandle, count_out: *mut usize) -> c_int;
+    fn fu_pool_threads_count_in(pool: *mut PoolHandle, compute_domain_index: usize, threads_out: *mut usize) -> c_int;
+    fn fu_pool_threads_count(pool: *mut PoolHandle, threads_out: *mut usize) -> c_int;
     fn fu_pool_locate_thread_in(
-        pool: *mut c_void,
+        pool: *mut PoolHandle,
         global_thread_index: usize,
         compute_domain_index: usize,
         local_index_out: *mut usize,
     ) -> c_int;
-    fn fu_pool_nap(pool: *mut c_void);
-    fn fu_pool_sleep(pool: *mut c_void, micros: usize);
-    fn fu_pool_terminate(pool: *mut c_void);
+    fn fu_pool_nap(pool: *mut PoolHandle);
+    fn fu_pool_sleep(pool: *mut PoolHandle, micros: usize);
+    fn fu_pool_terminate(pool: *mut PoolHandle);
 
     #[allow(dead_code)]
     fn fu_pool_for_threads(
-        pool: *mut c_void,
+        pool: *mut PoolHandle,
         callback: extern "C" fn(*mut c_void, usize, usize),
         context: *mut c_void,
     ) -> c_int;
     fn fu_pool_for_slices(
-        pool: *mut c_void,
+        pool: *mut PoolHandle,
         n: usize,
         callback: extern "C" fn(*mut c_void, usize, usize, usize, usize),
         context: *mut c_void,
     ) -> c_int;
     fn fu_pool_for_n(
-        pool: *mut c_void,
+        pool: *mut PoolHandle,
         n: usize,
         callback: extern "C" fn(*mut c_void, usize, usize, usize),
         context: *mut c_void,
     ) -> c_int;
     fn fu_pool_for_n_dynamic(
-        pool: *mut c_void,
+        pool: *mut PoolHandle,
         n: usize,
         callback: extern "C" fn(*mut c_void, usize, usize, usize),
         context: *mut c_void,
     ) -> c_int;
 
     fn fu_pool_unsafe_for_threads(
-        pool: *mut c_void,
+        pool: *mut PoolHandle,
         callback: extern "C" fn(*mut c_void, usize, usize),
         context: *mut c_void,
         generation_out: *mut usize,
     ) -> c_int;
-    fn fu_pool_is_complete(pool: *mut c_void, generation: usize, complete_out: *mut c_int) -> c_int;
-    fn fu_pool_unsafe_join(pool: *mut c_void, generation: usize);
-    fn fu_pool_capabilities(pool: *mut c_void, capabilities_out: *mut u32) -> i32;
+    fn fu_pool_is_complete(pool: *mut PoolHandle, generation: usize, complete_out: *mut c_int) -> c_int;
+    fn fu_pool_unsafe_join(pool: *mut PoolHandle, generation: usize);
+    fn fu_pool_capabilities(pool: *mut PoolHandle, capabilities_out: *mut u32) -> i32;
 
-    fn fu_fabric_new(fabric_out: *mut *mut c_void) -> c_int;
-    fn fu_fabric_delete(fabric: *mut c_void);
-    fn fu_fabric_harvest(topology: *mut c_void, pool: *mut c_void, fabric: *mut c_void) -> c_int;
+    fn fu_fabric_new(fabric_out: *mut *mut FabricHandle) -> c_int;
+    fn fu_fabric_delete(fabric: *mut FabricHandle);
+    fn fu_fabric_harvest(topology: *mut TopologyHandle, pool: *mut PoolHandle, fabric: *mut FabricHandle) -> c_int;
     fn fu_fabric_memory_latency(
-        fabric: *mut c_void,
+        fabric: *mut FabricHandle,
         compute_domain_index: usize,
         memory_domain_index: usize,
         out: *mut usize,
     ) -> c_int;
     fn fu_fabric_memory_bandwidth(
-        fabric: *mut c_void,
+        fabric: *mut FabricHandle,
         compute_domain_index: usize,
         memory_domain_index: usize,
         out: *mut usize,
     ) -> c_int;
     fn fu_fabric_memory_distance(
-        fabric: *mut c_void,
+        fabric: *mut FabricHandle,
         compute_domain_index: usize,
         memory_domain_index: usize,
         out: *mut usize,
     ) -> c_int;
-    fn fu_fabric_memory_level_in(fabric: *mut c_void, memory_domain_index: usize, out: *mut usize) -> c_int;
-    fn fu_fabric_memory_levels_count(fabric: *mut c_void, out: *mut usize) -> c_int;
+    fn fu_fabric_memory_level_in(fabric: *mut FabricHandle, memory_domain_index: usize, out: *mut usize) -> c_int;
+    fn fu_fabric_memory_levels_count(fabric: *mut FabricHandle, out: *mut usize) -> c_int;
 }
 
 /// Minimalistic, fixed-size thread-pool for blocking scoped parallelism.
@@ -151,7 +154,7 @@ unsafe extern "C" {
 /// slice, so only `Exclusive` pools can be polled with `is_complete` before it. Raw token-level
 /// access is available through the `unsafe_for_threads`/`unsafe_join` pair.
 pub struct ThreadPool {
-    inner: *mut c_void,
+    inner: *mut PoolHandle,
 }
 
 unsafe impl Send for ThreadPool {}
@@ -201,7 +204,7 @@ impl ThreadPool {
         };
 
         unsafe {
-            let mut inner: *mut c_void = core::ptr::null_mut();
+            let mut inner: *mut PoolHandle = core::ptr::null_mut();
             Error::check(fu_pool_new(name_ptr, allowed.0, &mut inner), "fu_pool_new")?;
 
             // ? A thread limit, a zero count, and an allocation failure now arrive apart.
@@ -255,7 +258,7 @@ impl ThreadPool {
             return Err(Error::new(Status::InvalidArgument, "a pool needs at least one thread"));
         }
         unsafe {
-            let mut inner: *mut c_void = core::ptr::null_mut();
+            let mut inner: *mut PoolHandle = core::ptr::null_mut();
             Error::check(fu_pool_new(core::ptr::null(), allowed.0, &mut inner), "fu_pool_new")?;
             let spawned = fu_pool_spawn_on(
                 topology.raw(),
@@ -803,7 +806,7 @@ impl Drop for ThreadPool {
 /// }
 /// ```
 pub struct Fabric {
-    inner: *mut c_void,
+    inner: *mut FabricHandle,
 }
 
 unsafe impl Send for Fabric {}
@@ -812,7 +815,7 @@ unsafe impl Sync for Fabric {}
 impl Fabric {
     /// Creates an empty, unharvested fabric.
     pub fn new() -> Result<Fabric> {
-        let mut inner: *mut c_void = core::ptr::null_mut();
+        let mut inner: *mut FabricHandle = core::ptr::null_mut();
         Error::check(unsafe { fu_fabric_new(&mut inner) }, "fu_fabric_new")?;
         Ok(Fabric { inner })
     }

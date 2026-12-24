@@ -163,6 +163,24 @@ pub const DEFAULT_ALIGNMENT: usize = if cfg!(target_arch = "s390x") {
     128
 };
 
+/// The record a C `fu_topology_t` points at, which only the core reads.
+#[repr(C)]
+pub(crate) struct TopologyHandle {
+    _opaque: [u8; 0],
+}
+
+/// The record a C `fu_pool_t` points at, which only the core reads.
+#[repr(C)]
+pub(crate) struct PoolHandle {
+    _opaque: [u8; 0],
+}
+
+/// The record a C `fu_fabric_t` points at, which only the core reads.
+#[repr(C)]
+pub(crate) struct FabricHandle {
+    _opaque: [u8; 0],
+}
+
 /// Cache-line aligned wrapper to prevent false sharing between threads.
 ///
 /// When multiple threads access separate data that resides on the same cache line, modifications by

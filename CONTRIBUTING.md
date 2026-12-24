@@ -212,6 +212,31 @@ No relative header path sits in two of `c/`, `include/` and `cpp/`.
 A product's `include/` takes a sibling's `::types` and C headers, never its `cpp/` verbs, and no binding calls a `_serial` kernel.
 `.githooks/pre-commit` refuses each of these.
 
+## Pointers and Types
+
+The C layer trusts its caller, and the SDKs above it keep callers from passing the wrong thing.
+Each rule below is judged by the shared hooks where a pattern can see it, and by review everywhere else.
+
+- __No validation tags.__
+  A record never carries a head, magic number, capability mask or vendor tag that exists to check the pointer it came through.
+  Passing a handle of another kind, device or lifetime is undefined behavior, and the docs say so instead of a check.
+  The `handle_records_carry_no_tags` hook refuses such members.
+- __One opaque type per handle.__
+  Every C handle is `typedef struct x_handle_t *x_t;`, left incomplete in the public header, never `typedef void *x_t;`.
+  The compiler then refuses a pool passed where a stream belongs, and the `handles_are_opaque_structs` hook refuses `void *` handles.
+  A callback's user context stays `void *`, since it is the caller's own data.
+- __Type erasure only at dispatch.__
+  An entry point that takes punned pointers also takes the explicit tag that names their type, such as a dtype or a capability mask, and typed entries sit beside it.
+- __Data describes itself only for reading.__
+  Packed layouts and saved files keep the strides, padded sizes, offsets and format versions a reader needs, never a tag that second-guesses the caller.
+- __Tagged unions only for representations.__
+  A union holds several encodings of one thing, like a tape with 32-bit or 64-bit offsets, and never a safety flag.
+- __The SDKs own safety.__
+  C++ templates and concepts, Rust owning types, and Python classes carry the device and type a handle belongs to, one stream or executor type per vendor, and check arguments in the binding.
+- __Casts go through views.__
+  Implementation code converts pointers through typed views and byte helpers rather than raw `reinterpret_cast` or C casts.
+  The `pointer_casts_through_views` hook warns at each new cast outside the helpers the project lists in `pointer_view_helpers`.
+
 ## Commits
 
 `.githooks/commit-msg` checks every message:

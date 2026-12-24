@@ -23,26 +23,26 @@ extern fn fu_comptime_capabilities() u32;
 extern fn fu_runtime_capabilities() u32;
 extern fn fu_name_capabilities(caps: u32, buf: [*]u8, len: usize, written_out: *usize) c_int;
 
-extern fn fu_topology_new(topology_out: *?*anyopaque) c_int;
-extern fn fu_topology_delete(topology: *anyopaque) void;
+extern fn fu_topology_new(topology_out: *?*types.TopologyHandle) c_int;
+extern fn fu_topology_delete(topology: *types.TopologyHandle) void;
 
-extern fn fu_logical_cores_count(topology: *anyopaque, out: *usize) c_int;
-extern fn fu_compute_domains_count(topology: *anyopaque, out: *usize) c_int;
-extern fn fu_compute_levels_count(topology: *anyopaque, out: *usize) c_int;
-extern fn fu_logical_cores_count_in(topology: *anyopaque, compute_domain_index: usize, out: *usize) c_int;
-extern fn fu_compute_level_in(topology: *anyopaque, compute_domain_index: usize, out: *usize) c_int;
-extern fn fu_compute_capacity_in(topology: *anyopaque, compute_domain_index: usize, out: *usize) c_int;
-extern fn fu_compute_cache_bytes_per_core_in(topology: *anyopaque, compute_domain_index: usize, out: *usize) c_int;
+extern fn fu_logical_cores_count(topology: *types.TopologyHandle, out: *usize) c_int;
+extern fn fu_compute_domains_count(topology: *types.TopologyHandle, out: *usize) c_int;
+extern fn fu_compute_levels_count(topology: *types.TopologyHandle, out: *usize) c_int;
+extern fn fu_logical_cores_count_in(topology: *types.TopologyHandle, compute_domain_index: usize, out: *usize) c_int;
+extern fn fu_compute_level_in(topology: *types.TopologyHandle, compute_domain_index: usize, out: *usize) c_int;
+extern fn fu_compute_capacity_in(topology: *types.TopologyHandle, compute_domain_index: usize, out: *usize) c_int;
+extern fn fu_compute_cache_bytes_per_core_in(topology: *types.TopologyHandle, compute_domain_index: usize, out: *usize) c_int;
 
-extern fn fu_memory_domains_count(topology: *anyopaque, out: *usize) c_int;
-extern fn fu_volume_ram(topology: *anyopaque, out: *usize) c_int;
-extern fn fu_volume_ram_in(topology: *anyopaque, memory_domain_index: usize, out: *usize) c_int;
-extern fn fu_volume_huge_pages(topology: *anyopaque, out: *usize) c_int;
-extern fn fu_volume_huge_pages_in(topology: *anyopaque, memory_domain_index: usize, out: *usize) c_int;
-extern fn fu_huge_pages_count(topology: *anyopaque, out: *usize) c_int;
-extern fn fu_huge_pages_count_in(topology: *anyopaque, memory_domain_index: usize, out: *usize) c_int;
-extern fn fu_local_memory_of(topology: *anyopaque, compute_domain_index: usize, out: *usize) c_int;
-extern fn fu_memory_domain_id_at_index(topology: *anyopaque, memory_domain_index: usize, id_out: *i32) c_int;
+extern fn fu_memory_domains_count(topology: *types.TopologyHandle, out: *usize) c_int;
+extern fn fu_volume_ram(topology: *types.TopologyHandle, out: *usize) c_int;
+extern fn fu_volume_ram_in(topology: *types.TopologyHandle, memory_domain_index: usize, out: *usize) c_int;
+extern fn fu_volume_huge_pages(topology: *types.TopologyHandle, out: *usize) c_int;
+extern fn fu_volume_huge_pages_in(topology: *types.TopologyHandle, memory_domain_index: usize, out: *usize) c_int;
+extern fn fu_huge_pages_count(topology: *types.TopologyHandle, out: *usize) c_int;
+extern fn fu_huge_pages_count_in(topology: *types.TopologyHandle, memory_domain_index: usize, out: *usize) c_int;
+extern fn fu_local_memory_of(topology: *types.TopologyHandle, compute_domain_index: usize, out: *usize) c_int;
+extern fn fu_memory_domain_id_at_index(topology: *types.TopologyHandle, memory_domain_index: usize, id_out: *i32) c_int;
 extern fn fu_memory_domain_id_of_pci(pci_bus_id: [*:0]const u8, id_out: *i32) c_int;
 
 /// Defines whether the calling thread participates in task execution
@@ -191,12 +191,12 @@ pub fn memoryDomainIdOfPci(pci_bus_id: [*:0]const u8) Error!MemoryDomainId {
 /// Build one with `init`, query it through the methods below, and hand it to pool constructors and
 /// memory-domain allocators so they know which machine they are placing work and pages onto.
 pub const Topology = struct {
-    handle: *anyopaque,
+    handle: *types.TopologyHandle,
 
     /// Discovers this machine's topology, returning an owned handle.
     pub fn init() Error!Topology {
         // ? An allocation failure and a machine that will not describe itself now arrive apart.
-        var handle: ?*anyopaque = null;
+        var handle: ?*types.TopologyHandle = null;
         try check(fu_topology_new(&handle));
         return .{ .handle = handle.? };
     }

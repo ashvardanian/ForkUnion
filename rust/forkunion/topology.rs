@@ -6,11 +6,11 @@
 //! Author: Ash Vardanian
 //! Date: July 13, 2026
 
-use core::ffi::{c_char, c_int, c_void};
+use core::ffi::{c_char, c_int};
 
 #[cfg(feature = "std")]
 use crate::types::Status;
-use crate::types::{Error, Result};
+use crate::types::{Error, Result, TopologyHandle};
 
 unsafe extern "C" {
     fn fu_version_major() -> c_int;
@@ -21,30 +21,50 @@ unsafe extern "C" {
     #[cfg(feature = "std")]
     fn fu_name_capabilities(caps: u32, buf: *mut c_char, len: usize, written_out: *mut usize) -> c_int;
 
-    fn fu_topology_new(topology_out: *mut *mut c_void) -> c_int;
-    fn fu_topology_delete(topology: *mut c_void);
-    fn fu_logical_cores_count_in(topology: *mut c_void, compute_domain_index: usize, cores_out: *mut usize) -> c_int;
-    fn fu_logical_cores_count(topology: *mut c_void, cores_out: *mut usize) -> c_int;
-    fn fu_compute_domains_count(topology: *mut c_void, count_out: *mut usize) -> c_int;
-    fn fu_compute_level_in(topology: *mut c_void, compute_domain_index: usize, level_out: *mut usize) -> c_int;
-    fn fu_compute_levels_count(topology: *mut c_void, count_out: *mut usize) -> c_int;
-    fn fu_compute_capacity_in(topology: *mut c_void, compute_domain_index: usize, capacity_out: *mut usize) -> c_int;
+    fn fu_topology_new(topology_out: *mut *mut TopologyHandle) -> c_int;
+    fn fu_topology_delete(topology: *mut TopologyHandle);
+    fn fu_logical_cores_count_in(
+        topology: *mut TopologyHandle,
+        compute_domain_index: usize,
+        cores_out: *mut usize,
+    ) -> c_int;
+    fn fu_logical_cores_count(topology: *mut TopologyHandle, cores_out: *mut usize) -> c_int;
+    fn fu_compute_domains_count(topology: *mut TopologyHandle, count_out: *mut usize) -> c_int;
+    fn fu_compute_level_in(topology: *mut TopologyHandle, compute_domain_index: usize, level_out: *mut usize) -> c_int;
+    fn fu_compute_levels_count(topology: *mut TopologyHandle, count_out: *mut usize) -> c_int;
+    fn fu_compute_capacity_in(
+        topology: *mut TopologyHandle,
+        compute_domain_index: usize,
+        capacity_out: *mut usize,
+    ) -> c_int;
     fn fu_compute_cache_bytes_per_core_in(
-        topology: *mut c_void,
+        topology: *mut TopologyHandle,
         compute_domain_index: usize,
         bytes_out: *mut usize,
     ) -> c_int;
-    fn fu_memory_domains_count(topology: *mut c_void, count_out: *mut usize) -> c_int;
-    fn fu_local_memory_of(topology: *mut c_void, compute_domain_index: usize, memory_domain_out: *mut usize) -> c_int;
+    fn fu_memory_domains_count(topology: *mut TopologyHandle, count_out: *mut usize) -> c_int;
+    fn fu_local_memory_of(
+        topology: *mut TopologyHandle,
+        compute_domain_index: usize,
+        memory_domain_out: *mut usize,
+    ) -> c_int;
     fn fu_memory_domain_id_of_pci(pci_bus_id: *const c_char, memory_domain_id_out: *mut i32) -> c_int;
-    fn fu_volume_ram_in(topology: *mut c_void, memory_domain_index: usize, bytes_out: *mut usize) -> c_int;
-    fn fu_volume_ram(topology: *mut c_void, bytes_out: *mut usize) -> c_int;
-    fn fu_volume_huge_pages_in(topology: *mut c_void, memory_domain_index: usize, bytes_out: *mut usize) -> c_int;
-    fn fu_volume_huge_pages(topology: *mut c_void, bytes_out: *mut usize) -> c_int;
-    fn fu_huge_pages_count_in(topology: *mut c_void, memory_domain_index: usize, pages_out: *mut usize) -> c_int;
-    fn fu_huge_pages_count(topology: *mut c_void, pages_out: *mut usize) -> c_int;
+    fn fu_volume_ram_in(topology: *mut TopologyHandle, memory_domain_index: usize, bytes_out: *mut usize) -> c_int;
+    fn fu_volume_ram(topology: *mut TopologyHandle, bytes_out: *mut usize) -> c_int;
+    fn fu_volume_huge_pages_in(
+        topology: *mut TopologyHandle,
+        memory_domain_index: usize,
+        bytes_out: *mut usize,
+    ) -> c_int;
+    fn fu_volume_huge_pages(topology: *mut TopologyHandle, bytes_out: *mut usize) -> c_int;
+    fn fu_huge_pages_count_in(
+        topology: *mut TopologyHandle,
+        memory_domain_index: usize,
+        pages_out: *mut usize,
+    ) -> c_int;
+    fn fu_huge_pages_count(topology: *mut TopologyHandle, pages_out: *mut usize) -> c_int;
     fn fu_memory_domain_id_at_index(
-        topology: *mut c_void,
+        topology: *mut TopologyHandle,
         memory_domain_index: usize,
         memory_domain_id_out: *mut i32,
     ) -> c_int;
@@ -333,7 +353,7 @@ impl MemoryDomainId {
 /// assert_eq!(pool.threads_count(), cores.max(1));
 /// ```
 pub struct Topology {
-    inner: *mut c_void,
+    inner: *mut TopologyHandle,
 }
 
 unsafe impl Send for Topology {}
@@ -346,14 +366,14 @@ impl Topology {
     ///
     /// Returns [`Error`] if the C side could not allocate or populate the handle.
     pub fn new() -> Result<Self> {
-        let mut inner: *mut c_void = core::ptr::null_mut();
+        let mut inner: *mut TopologyHandle = core::ptr::null_mut();
         // ? An allocation failure and a machine that will not describe itself now arrive apart.
         Error::check(unsafe { fu_topology_new(&mut inner) }, "fu_topology_new")?;
         Ok(Self { inner })
     }
 
     /// Raw C handle, for FFI that takes the topology pointer directly - the symmetric allocator.
-    pub(crate) fn raw(&self) -> *mut c_void {
+    pub(crate) fn raw(&self) -> *mut TopologyHandle {
         self.inner
     }
 
