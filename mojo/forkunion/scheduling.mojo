@@ -27,7 +27,7 @@ from forkunion.types import (
     Context,
     _CString,
     Error,
-    ErrorKind,
+    Status,
     _FabricHandle,
     _PoolHandle,
     _TopologyHandle,
@@ -205,14 +205,14 @@ struct Pool:
             out.unsafe_origin_cast[MutAnyOrigin](),
         )
         if status != 0:
-            raise Error(ErrorKind.of(status), "fu_pool_new")
+            raise Error(Status.of(status), "fu_pool_new")
         return _PoolHandle(unsafe_from_address=out[unsafe_offset=0])
 
     @staticmethod
     def _check_spawn(spawned: c_int, symbol: StaticString) raises Error:
         """The core now names its own reason, so nothing is guessed here."""
         if spawned != 0:
-            raise Error(ErrorKind.of(spawned), symbol)
+            raise Error(Status.of(spawned), symbol)
 
     def __deinit__(deinit self):
         """Stops the workers before freeing the pool, so nothing is still running at the delete."""
@@ -232,7 +232,7 @@ struct Pool:
         out[unsafe_offset=0] = c_size_t(0)
         var status = symbol(self.handle, out.unsafe_origin_cast[MutAnyOrigin]())
         if status != 0:
-            raise Error(ErrorKind.of(status), detail)
+            raise Error(Status.of(status), detail)
         return Int(out[unsafe_offset=0])
 
     def threads_count(self) raises Error -> Int:
@@ -264,7 +264,7 @@ struct Pool:
             self.handle, c_size_t(domain.index), out.unsafe_origin_cast[MutAnyOrigin]()
         )
         if status != 0:
-            raise Error(ErrorKind.of(status), "fu_pool_threads_count_in")
+            raise Error(Status.of(status), "fu_pool_threads_count_in")
         return Int(out[unsafe_offset=0])
 
     def compute_domains_count(self) raises Error -> Int:
@@ -301,7 +301,7 @@ struct Pool:
             out.unsafe_origin_cast[MutAnyOrigin](),
         )
         if status != 0:
-            raise Error(ErrorKind.of(status), "fu_pool_locate_thread_in")
+            raise Error(Status.of(status), "fu_pool_locate_thread_in")
         return Int(out[unsafe_offset=0])
 
     def caller_exclusivity(self) raises Error -> CallerExclusivity:
@@ -318,7 +318,7 @@ struct Pool:
         out[unsafe_offset=0] = Int32(0)
         var status = self.library.symbols().pool_caller_exclusivity(self.handle, out.unsafe_origin_cast[MutAnyOrigin]())
         if status != 0:
-            raise Error(ErrorKind.of(status), "fu_pool_caller_exclusivity")
+            raise Error(Status.of(status), "fu_pool_caller_exclusivity")
         return CallerExclusivity(c_int(Int(out[unsafe_offset=0])))
 
     def capabilities(self) raises Error -> Capabilities:
@@ -335,7 +335,7 @@ struct Pool:
         out[unsafe_offset=0] = Int32(0)
         var status = self.library.symbols().pool_capabilities(self.handle, out.unsafe_origin_cast[MutAnyOrigin]())
         if status != 0:
-            raise Error(ErrorKind.of(status), "fu_pool_capabilities")
+            raise Error(Status.of(status), "fu_pool_capabilities")
         return Capabilities(UInt32(Int(out[unsafe_offset=0])))
 
     def nap(self):
@@ -394,7 +394,7 @@ struct Pool:
 
         var status = self.library.symbols().pool_for_threads(self.handle, trampoline, _erase(scratch))
         if status != 0:
-            raise Error(ErrorKind.of(status), "fu_pool_for_threads")
+            raise Error(Status.of(status), "fu_pool_for_threads")
 
     def for_n[
         Scratch: AnyType,
@@ -450,7 +450,7 @@ struct Pool:
 
         var status = self.library.symbols().pool_for_n_dynamic(self.handle, c_size_t(n), trampoline, _erase(scratch))
         if status != 0:
-            raise Error(ErrorKind.of(status), "fu_pool_for_n_dynamic")
+            raise Error(Status.of(status), "fu_pool_for_n_dynamic")
 
     def for_slices[
         Scratch: AnyType,
@@ -484,7 +484,7 @@ struct Pool:
 
         var status = self.library.symbols().pool_for_slices(self.handle, c_size_t(n), trampoline, _erase(scratch))
         if status != 0:
-            raise Error(ErrorKind.of(status), "fu_pool_for_slices")
+            raise Error(Status.of(status), "fu_pool_for_slices")
 
     # endregion Blocking Dispatch
 
@@ -530,7 +530,7 @@ struct Pool:
             self.handle, trampoline, _erase(scratch), out.unsafe_origin_cast[MutAnyOrigin]()
         )
         if status != 0:
-            raise Error(ErrorKind.of(status), "fu_pool_unsafe_for_threads")
+            raise Error(Status.of(status), "fu_pool_unsafe_for_threads")
         return BroadcastJoin[pool_origin, scratch_origin](Pointer(to=self), Int(out[unsafe_offset=0]))
 
     # endregion Non-Blocking Dispatch
@@ -585,7 +585,7 @@ struct BroadcastJoin[pool_origin: ImmOrigin, scratch_origin: MutOrigin](Implicit
             .pool_is_complete(self.pool[].handle, c_size_t(self.generation), out.unsafe_origin_cast[MutAnyOrigin]())
         )
         if status != 0:
-            raise Error(ErrorKind.of(status), "fu_pool_is_complete")
+            raise Error(Status.of(status), "fu_pool_is_complete")
         return out[unsafe_offset=0] != 0
 
 
@@ -616,7 +616,7 @@ struct Fabric:
         out[unsafe_offset=0] = 0
         var status = library.symbols().fabric_new(out.unsafe_origin_cast[MutAnyOrigin]())
         if status != 0:
-            raise Error(ErrorKind.of(status), "fu_fabric_new")
+            raise Error(Status.of(status), "fu_fabric_new")
         self.handle = _FabricHandle(unsafe_from_address=out[unsafe_offset=0])
 
     def __deinit__(deinit self):
@@ -636,7 +636,7 @@ struct Fabric:
         """
         var status = self.library.symbols().fabric_harvest(topology.handle, pool.handle, self.handle)
         if status != 0:
-            raise Error(ErrorKind.of(status), "fu_fabric_harvest")
+            raise Error(Status.of(status), "fu_fabric_harvest")
 
     @inline(.always)
     def _edge(
@@ -654,7 +654,7 @@ struct Fabric:
             out.unsafe_origin_cast[MutAnyOrigin](),
         )
         if status != 0:
-            raise Error(ErrorKind.of(status), "a fabric edge query was refused")
+            raise Error(Status.of(status), "a fabric edge query was refused")
         return Int(out[unsafe_offset=0])
 
     def memory_latency(self, compute: ComputeDomain, memory: MemoryDomain) raises Error -> Int:
@@ -720,7 +720,7 @@ struct Fabric:
             self.handle, c_size_t(memory.index), out.unsafe_origin_cast[MutAnyOrigin]()
         )
         if status != 0:
-            raise Error(ErrorKind.of(status), "fu_fabric_memory_level_in")
+            raise Error(Status.of(status), "fu_fabric_memory_level_in")
         return Int(out[unsafe_offset=0])
 
     def memory_levels_count(self) raises Error -> Int:
@@ -738,5 +738,5 @@ struct Fabric:
             self.handle, out.unsafe_origin_cast[MutAnyOrigin]()
         )
         if status != 0:
-            raise Error(ErrorKind.of(status), "fu_fabric_memory_levels_count")
+            raise Error(Status.of(status), "fu_fabric_memory_levels_count")
         return Int(out[unsafe_offset=0])

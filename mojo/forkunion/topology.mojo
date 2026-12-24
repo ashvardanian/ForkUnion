@@ -18,7 +18,7 @@ from forkunion.types import (
     Capabilities,
     ComputeDomain,
     Error,
-    ErrorKind,
+    Status,
     _TopologyHandle,
     MemoryDomain,
     MemoryDomainId,
@@ -90,7 +90,7 @@ struct Topology:
         var status = library.symbols().topology_new(out.unsafe_origin_cast[MutAnyOrigin]())
         var address = out[unsafe_offset=0]
         if status != 0:
-            raise Error(ErrorKind.of(status), "fu_topology_new")
+            raise Error(Status.of(status), "fu_topology_new")
         self.handle = _TopologyHandle(unsafe_from_address=address)
 
     def __deinit__(deinit self):
@@ -104,7 +104,7 @@ struct Topology:
         out[unsafe_offset=0] = c_size_t(0)
         var status = symbol(self.handle, out.unsafe_origin_cast[MutAnyOrigin]())
         if status != 0:
-            raise Error(ErrorKind.of(status), "a topology query was refused")
+            raise Error(Status.of(status), "a topology query was refused")
         return Int(out[unsafe_offset=0])
 
     @inline(.always)
@@ -118,7 +118,7 @@ struct Topology:
         out[unsafe_offset=0] = c_size_t(0)
         var status = symbol(self.handle, c_size_t(index), out.unsafe_origin_cast[MutAnyOrigin]())
         if status != 0:
-            raise Error(ErrorKind.of(status), "a topology lookup was refused")
+            raise Error(Status.of(status), "a topology lookup was refused")
         return Int(out[unsafe_offset=0])
 
     # region Compute
@@ -271,7 +271,7 @@ struct Topology:
             self.handle, c_size_t(domain.index), out.unsafe_origin_cast[MutAnyOrigin]()
         )
         if status != 0:
-            raise Error(ErrorKind.of(status), "fu_memory_domain_id_at_index")
+            raise Error(Status.of(status), "fu_memory_domain_id_at_index")
         return MemoryDomainId(out[unsafe_offset=0])
 
     def volume_ram(self) raises Error -> Int:
@@ -414,7 +414,7 @@ def name_capabilities(library: Library, capabilities: Capabilities) raises Error
         Pointer(to=written).unsafe_origin_cast[MutAnyOrigin](),
     )
     if status != 0:
-        raise Error(ErrorKind.of(status), "fu_name_capabilities")
+        raise Error(Status.of(status), "fu_name_capabilities")
     return String(unsafe_from_utf8=Span(buffer)[: Int(written)])
 
 
@@ -475,5 +475,5 @@ def memory_domain_id_of_pci(library: Library, pci_bus_id: String) raises Error -
         out.unsafe_origin_cast[MutAnyOrigin](),
     )
     if status != 0:
-        raise Error(ErrorKind.of(status), "fu_memory_domain_id_of_pci")
+        raise Error(Status.of(status), "fu_memory_domain_id_of_pci")
     return MemoryDomainId(out[unsafe_offset=0])

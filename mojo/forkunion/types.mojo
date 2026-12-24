@@ -81,7 +81,7 @@ comptime OutAddress = Pointer[Int, MutAnyOrigin]
 
 
 @fieldwise_init
-struct ErrorKind(Equatable, ImplicitlyCopyable, TrivialRegisterPassable, Writable):
+struct Status(Equatable, ImplicitlyCopyable, TrivialRegisterPassable, Writable):
     """Why a call into the C core failed."""
 
     var code: Int32
@@ -154,23 +154,23 @@ struct ErrorKind(Equatable, ImplicitlyCopyable, TrivialRegisterPassable, Writabl
                 writer.write("the core reported no reason")
 
     @staticmethod
-    def of(status: c_int) -> Self:
+    def of(code: c_int) -> Self:
         """Lifts a raw `fu_status_t`, keeping an unnamed one rather than guessing.
 
         Args:
-            status: Whatever the C call returned, named by this build or not.
+            code: Whatever the C call returned, named by this build or not.
 
         Returns:
-            The matching kind, or one carrying the unrecognized code verbatim.
+            The matching status, or one carrying the unrecognized code verbatim.
         """
-        return Self(Int32(status))
+        return Self(Int32(code))
 
 
 @fieldwise_init
 struct Error(Copyable, ImplicitlyCopyable, Writable):
     """What went wrong reaching the C core, and which symbol or argument it was."""
 
-    var kind: ErrorKind
+    var status: Status
     """Which class of failure the C core reported."""
     var detail: StaticString
     """The symbol or argument it was about, for a reader rather than for a branch."""
@@ -181,7 +181,7 @@ struct Error(Copyable, ImplicitlyCopyable, Writable):
         Args:
             writer: The sink the message is appended to.
         """
-        writer.write("ForkUnion: ", self.kind, " [", self.detail, "]")
+        writer.write("ForkUnion: ", self.status, " [", self.detail, "]")
 
 
 # endregion Errors

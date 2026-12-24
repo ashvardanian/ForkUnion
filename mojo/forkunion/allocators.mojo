@@ -21,7 +21,7 @@ from forkunion.types import (
     bytes_for_elements,
     ComputeDomain,
     Error,
-    ErrorKind,
+    Status,
     _TopologyHandle,
     MemoryDomain,
     MemoryDomainId,
@@ -193,7 +193,7 @@ struct DomainAllocator(Equatable, ImplicitlyCopyable):
             self.memory_domain_id.identifier, c_size_t(bytes), out.unsafe_origin_cast[MutAnyOrigin]()
         )
         if status != 0:
-            raise Error(ErrorKind.of(status), "fu_allocate_on_domain_id")
+            raise Error(Status.of(status), "fu_allocate_on_domain_id")
         return AllocationResult(self.library, self.memory_domain_id, out[unsafe_offset=0], bytes, 0)
 
     def allocate_at_least(self, minimum_bytes: Int) raises Error -> AllocationResult:
@@ -224,7 +224,7 @@ struct DomainAllocator(Equatable, ImplicitlyCopyable):
             address.unsafe_origin_cast[MutAnyOrigin](),
         )
         if status != 0:
-            raise Error(ErrorKind.of(status), "fu_allocate_at_least_on_domain_id")
+            raise Error(Status.of(status), "fu_allocate_at_least_on_domain_id")
         return AllocationResult(
             self.library,
             self.memory_domain_id,
@@ -353,7 +353,7 @@ struct SymmetricAllocation:
             address.unsafe_origin_cast[MutAnyOrigin](),
         )
         if status != 0:
-            raise Error(ErrorKind.of(status), "fu_allocate_symmetric")
+            raise Error(Status.of(status), "fu_allocate_symmetric")
         self.library = topology.library
         self.base = Bytes(unsafe_from_address=address[unsafe_offset=0])
         self.stride_bytes = Int(out[unsafe_offset=0])

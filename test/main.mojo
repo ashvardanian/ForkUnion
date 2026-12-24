@@ -28,7 +28,7 @@ from forkunion import (
     Capabilities,
     ComputeDomain,
     DomainAllocator,
-    ErrorKind,
+    Status,
     Fabric,
     Error,
     IndexedSplit,
@@ -177,7 +177,7 @@ def test_domain_types_are_distinct() raises:
 def test_missing_library_raises() raises:
     """A stale or absent core must name itself, not abort the process."""
     with assert_raises(contains="ForkUnion"):
-        raise Error(ErrorKind.LIBRARY_MISSING, "libforkunion_absent.so")
+        raise Error(Status.LIBRARY_MISSING, "libforkunion_absent.so")
 
 
 def test_capabilities_are_reported_and_nameable() raises:

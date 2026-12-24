@@ -55,7 +55,7 @@ from .types import (
     Capabilities,
     ComputeDomain,
     Error,
-    ErrorKind,
+    Status,
     TasksRange,
     IndexedSplit,
     MemoryDomain,
