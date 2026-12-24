@@ -307,9 +307,11 @@ static bool retouch_deterministically(distributed_pool_t &pool, fu::dynamic_arra
     if (failed(placed.resize_uninitialized(array.size()))) return false; // ? Pages stay unfaulted until the copy
     value_type_ const *source = array.data();
     value_type_ *destination = placed.data();
-    pool.for_slices(array.size(), [=](fu::tasks_range_t range, fu::thread_in_domain_t) noexcept {
-        std::memcpy(destination + range.first, source + range.first, range.count * sizeof(value_type_));
-    });
+    fu::status_t const copied = fu::dispatched_status(
+        pool.for_slices(array.size(), [=](fu::tasks_range_t range, fu::thread_in_domain_t) noexcept {
+            std::memcpy(destination + range.first, source + range.first, range.count * sizeof(value_type_));
+        }));
+    if (failed(copied)) return false;
     array = std::move(placed);
     return true;
 }
@@ -361,8 +363,8 @@ enum class placement_t : unsigned int { shared_k, replicated_k };
 /** Runs @p body over `[0, n)`, statically pre-split or work-stolen per compile-time schedule. */
 template <schedule_t schedule_, typename body_type_>
 static void for_n_scheduled(distributed_pool_t &pool, std::size_t const n, body_type_ body) noexcept {
-    if constexpr (schedule_ == schedule_t::static_k) pool.for_n(n, body);
-    else pool.for_n_dynamic(n, body);
+    if constexpr (schedule_ == schedule_t::static_k) require_dispatched(pool.for_n(n, body));
+    else require_dispatched(pool.for_n_dynamic(n, body));
 }
 
 /** Zeroes the per-thread tallies and sums them - the tiny serial bookends of every round. */

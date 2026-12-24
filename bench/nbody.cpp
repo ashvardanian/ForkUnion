@@ -186,7 +186,7 @@ using distributed_pool_t =
 void refresh_replicas(fu::machine_topology_t const &topology, distributed_pool_t &pool,
                       fu::replicated_array<body_t> &replicas, std::span<body_t const> bodies) noexcept {
     std::size_t const n = bodies.size();
-    pool.for_threads([&](fu::thread_in_domain_t at) noexcept {
+    require_dispatched(pool.for_threads([&](fu::thread_in_domain_t at) noexcept {
         std::size_t const compute_domain = static_cast<std::size_t>(at.compute_domain);
         fu::memory_domain_index_t const memory_domain =
             topology.local_memory_of(static_cast<fu::compute_domain_index_t>(compute_domain));
@@ -205,7 +205,7 @@ void refresh_replicas(fu::machine_topology_t const &topology, distributed_pool_t
         if (range.count == 0) return; // ? A past-the-end slice when the node has more threads than `n` bodies
         std::span<body_t> const replica = replicas.on_memory_domain(memory_domain);
         std::memcpy(&replica[range.first], &bodies[range.first], range.count * sizeof(body_t));
-    });
+    }));
 }
 
 /**
@@ -250,8 +250,8 @@ enum class placement_t : unsigned int { shared_k, replicated_k };
 /** Runs @p body over `[0, n)`, statically pre-split or work-stolen per compile-time schedule. */
 template <schedule_t schedule_, typename body_type_>
 static void for_n_scheduled(distributed_pool_t &pool, std::size_t const n, body_type_ body) noexcept {
-    if constexpr (schedule_ == schedule_t::static_k) pool.for_n(n, body);
-    else pool.for_n_dynamic(n, body);
+    if constexpr (schedule_ == schedule_t::static_k) require_dispatched(pool.for_n(n, body));
+    else require_dispatched(pool.for_n_dynamic(n, body));
 }
 
 /**

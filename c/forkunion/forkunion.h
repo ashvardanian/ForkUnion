@@ -1175,6 +1175,7 @@ void fu_fabric_delete(fu_fabric_t fabric);
  *  - @c fu_invalid_argument_k A NULL handle.
  *  - @c fu_config_mismatch_k The pool cannot place pages on every domain it would walk -
  *    unspawned, terminated, or unpinned on a machine of several domains.
+ *  - @c fu_contended_k The pool is running another dispatch.
  *  - @c fu_unsupported_k This build or machine cannot measure the fabric.
  */
 fu_status_t fu_fabric_harvest(fu_topology_t topology, fu_pool_t pool, fu_fabric_t fabric);

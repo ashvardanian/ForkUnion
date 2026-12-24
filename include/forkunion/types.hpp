@@ -2546,16 +2546,16 @@ inline constexpr bool is_dynamic_invoker<invoke_for_n_dynamic<pool_type_, fork_t
  *  caller's, or the one whose fork this broadcast is created in. A refused broadcast runs nothing,
  *  joins nothing, keeps @c generation at zero, and is never retried, not even by the destructor.
  *
- *  You don't have to explicitly handle the return value and wait on it.
- *  According to the C++ standard, the destructor of the @c broadcast_join will be called in the end
- *  of the @c for_threads-calling expression.
+ *  Read the answer through @c dispatched_status, or @c generation on a named broadcast. You don't
+ *  have to wait explicitly: the destructor joins, for a temporary at the end of the expression
+ *  that calls @c for_threads.
  *
  *  The object is immovable: the pool holds a pointer to the @c fork_ member for the lifetime of the
  *  broadcast, so the object must never relocate.
  *  Guaranteed C++17 copy elision still allows returning it by value from @c for_threads.
  */
 template <typename pool_type_, typename fork_type_>
-struct broadcast_join {
+struct [[nodiscard("a refused dispatch runs nothing")]] broadcast_join {
 
     using pool_t = pool_type_;
     using fork_t = fork_type_;

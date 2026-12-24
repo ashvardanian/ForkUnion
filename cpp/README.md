@@ -42,10 +42,11 @@ int main() {
         return EXIT_FAILURE;
     }
 
-    // Dispatch a callback to each thread in the pool
-    pool.for_threads([&](std::size_t thread_index) noexcept {
+    // Dispatch a callback to each thread in the pool, which refuses it while running another
+    fu::status_t dispatched = fu::dispatched_status(pool.for_threads([&](std::size_t thread_index) noexcept {
         std::printf("Hello from thread # %zu (of %zu)\n", thread_index + 1, pool.threads_count());
-    });
+    }));
+    if (fu::failed(dispatched)) return EXIT_FAILURE;
 
     // Execute 1000 tasks in parallel, expecting them to have comparable runtimes
     // and mostly co-locating subsequent tasks on the same thread. Analogous to:
@@ -54,22 +55,24 @@ int main() {
     //      for (int i = 0; i < 1000; ++i) { ... }
     //
     // You can also think about it as a shortcut for the `for_slices` + `for`.
-    pool.for_n(1000, [](std::size_t task, fu::thread_in_domain_t) noexcept {
+    dispatched = fu::dispatched_status(pool.for_n(1000, [](std::size_t task, fu::thread_in_domain_t) noexcept {
         std::printf("Running task %zu of 1000\n", task + 1);
-    });
-    pool.for_slices(1000, [](fu::tasks_range_t range, fu::thread_in_domain_t) noexcept {
+    }));
+    if (fu::failed(dispatched)) return EXIT_FAILURE;
+    dispatched = fu::dispatched_status(pool.for_slices(1000, [](fu::tasks_range_t range, fu::thread_in_domain_t) noexcept {
         std::printf("Running run [%zu, %zu)\n", range.first, range.first + range.count);
-    });
+    }));
+    if (fu::failed(dispatched)) return EXIT_FAILURE;
 
     // Like `for_n`, but each thread greedily steals tasks, without waiting for  
     // the others or expecting individual tasks to have same runtimes. Analogous to:
     //
     //      #pragma omp parallel for schedule(dynamic, 1)
     //      for (int i = 0; i < 3; ++i) { ... }
-    pool.for_n_dynamic(3, [](std::size_t task, fu::thread_in_domain_t) noexcept {
+    dispatched = fu::dispatched_status(pool.for_n_dynamic(3, [](std::size_t task, fu::thread_in_domain_t) noexcept {
         std::printf("Running dynamic task %zu of 3\n", task + 1);
-    });
-    return EXIT_SUCCESS;
+    }));
+    return fu::succeeded(dispatched) ? EXIT_SUCCESS : EXIT_FAILURE;
 }
 ```
 
@@ -175,6 +178,7 @@ search_result_t search(std::span<float, dimensions> query) {
         result = pick_best(result, thread_local_result);
     });
     slices.join();
+    assert(fu::succeeded(fu::dispatched_status(slices)) && "The pool runs another dispatch");
     return result;
 }
 ```

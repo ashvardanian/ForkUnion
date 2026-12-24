@@ -51,8 +51,9 @@ namespace forkunion {
  *  int main() {
  *      fu::flat_pool_t pool; // ? Alias to `fu::flat_pool<>` template
  *      if (fu::failed(pool.spawn(fu::allowed_cores_count()))) return EXIT_FAILURE;
- *      pool.for_threads([](std::size_t i) noexcept { std::printf("Hi from thread %zu\n", i); });
- *      return EXIT_SUCCESS;
+ *      fu::status_t const dispatched = fu::dispatched_status(pool.for_threads(
+ *          [](std::size_t i) noexcept { std::printf("Hi from thread %zu\n", i); }));
+ *      return fu::succeeded(dispatched) ? EXIT_SUCCESS : EXIT_FAILURE;
  *  }
  *  @endcode
  *
@@ -65,13 +66,16 @@ namespace forkunion {
  *  #include <cstdlib>        // `EXIT_FAILURE`, `EXIT_SUCCESS`
  *  #include <forkunion.hpp>  // `flat_pool_t`
  *
- *  using fu = ashvardanian::forkunion;
+ *  namespace fu = ashvardanian::forkunion;
  *  int main() {
  *      fu::flat_pool_t first_pool, second_pool;
- *      if (!first_pool.spawn(2) || !second_pool.spawn(2, fu::caller_exclusive_k)) return EXIT_FAILURE;
+ *      if (fu::failed(first_pool.spawn(2)) || fu::failed(second_pool.spawn(2, fu::caller_exclusive_k)))
+ *          return EXIT_FAILURE;
  *      auto broadcast = second_pool.for_threads([](std::size_t i) noexcept { poll_ssd(i); });
- *      first_pool.for_threads([](std::size_t i) noexcept { poll_nic(i); });
+ *      fu::status_t const dispatched = fu::dispatched_status(
+ *          first_pool.for_threads([](std::size_t i) noexcept { poll_nic(i); }));
  *      broadcast.join(); // ! Wait for the second pool to finish
+ *      if (fu::failed(dispatched) || fu::failed(fu::dispatched_status(broadcast))) return EXIT_FAILURE;
  *      return EXIT_SUCCESS;
  *  }
  *  @endcode

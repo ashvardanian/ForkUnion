@@ -22,12 +22,13 @@
  *      fu::flat_pool_t pool;
  *      if (fu::failed(pool.spawn(fu::allowed_cores_count()))) return EXIT_FAILURE;
  *
- *      pool.for_n(argc, [=](std::size_t task, fu::thread_in_domain_t at) noexcept {
- *          std::printf(
- *              "Printing argument # %zu (of %zu) from thread # %zu at compute_domain # %zu: %s\n",
- *              task, argc, at.thread, at.compute_domain, argv[task]);
- *      });
- *      return EXIT_SUCCESS;
+ *      fu::status_t const dispatched = fu::dispatched_status(
+ *          pool.for_n(argc, [=](std::size_t task, fu::thread_in_domain_t at) noexcept {
+ *              std::printf(
+ *                  "Printing argument # %zu (of %zu) from thread # %zu at compute_domain # %zu: %s\n",
+ *                  task, argc, at.thread, at.compute_domain, argv[task]);
+ *          }));
+ *      return fu::succeeded(dispatched) ? EXIT_SUCCESS : EXIT_FAILURE;
  *  }
  *  @endcode
  *

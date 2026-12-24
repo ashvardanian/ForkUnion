@@ -631,7 +631,8 @@ struct Fabric:
             pool: A pool spawned across the whole machine, whose pinned workers run the probes.
 
         Raises:
-            `Error` if the pool spans no memory domains - flat, pinned to one domain, or terminated.
+            `Error` if the pool spans no memory domains - flat, pinned to one domain, or terminated -
+            or is running another dispatch.
         """
         var status = self.library.symbols().fabric_harvest(topology.handle, pool.handle, self.handle)
         if status != 0:

@@ -604,6 +604,13 @@ static bool expect_equal(actual_type_ const &actual, wanted_type_ const &wanted,
     return false;
 }
 
+/** Checks that a pool took a dispatch; a refused one runs nothing. */
+template <typename dispatched_type_>
+static bool check_dispatched(dispatched_type_ &&dispatched,
+                             std::source_location where = std::source_location::current()) noexcept {
+    return expect_equal(fu::dispatched_status(dispatched), fu::status_t::success_k, where);
+}
+
 using fu32_t = fu::flat_pool<std::allocator<std::thread>, fu::standard_yield_t, fu::standard_atomic_ref,
                              fu::preferred_cache_hints_t, std::uint32_t>;
 using fu16_t = fu::flat_pool<std::allocator<std::thread>, fu::standard_yield_t, fu::standard_atomic_ref,
@@ -873,6 +880,11 @@ static void test_fabric_harvest_fills_edges() noexcept {
     expect_true(fu::succeeded(fabric.harvest(topology, pool)));
     expect_true(fabric.memory_latency(fu::compute_domain_index_t {},
                                       topology.local_memory_of(fu::compute_domain_index_t {})) > 0);
+
+    // A pool busy with another dispatch refuses the harvest's own, which leaves no edges behind.
+    auto held = pool.for_threads([](std::size_t) noexcept {});
+    expect_equal(fabric.harvest(topology, pool), fu::status_t::contended_k);
+    expect_equal(fabric.edges_count(), std::size_t(0));
 }
 #endif // FORKUNION_WITH_COLOCATE_POOLS_ON_DOMAIN
 
@@ -916,9 +928,9 @@ static void test_for_threads_reaches_every_worker() noexcept {
     if (!expect_true(fu::succeeded(pool.spawn(maker.scope())))) return;
 
     std::vector<std::atomic<bool>> visited(pool.threads_count());
-    pool.for_threads([&](std::size_t const thread_index) noexcept { //
+    check_dispatched(pool.for_threads([&](std::size_t const thread_index) noexcept { //
         visited[thread_index].store(true, std::memory_order_relaxed);
-    });
+    }));
 
     for (std::size_t i = 0; i < pool.threads_count(); ++i) expect_true(visited[i]);
 }
@@ -1004,7 +1016,7 @@ static void test_forks_from_thread_zero() noexcept {
     auto third_level = [&](std::size_t thread) noexcept { visits.third[thread].fetch_add(1); };
     auto second_level = [&](std::size_t task, auto at) noexcept {
         visits.second[task].fetch_add(1);
-        if (at.thread == 0 && visits.third_forks.fetch_add(1) == 0) pool.for_threads(third_level);
+        if (at.thread == 0 && visits.third_forks.fetch_add(1) == 0) check_dispatched(pool.for_threads(third_level));
     };
     auto first_level = [&](std::size_t task, auto) noexcept {
         visits.first[task].fetch_add(1);
@@ -1020,7 +1032,7 @@ static void test_forks_from_thread_zero() noexcept {
             return;
         }
         expect_true(spin_until([&] { return visits.rival_checked.load(std::memory_order_acquire) != 0; }));
-        pool.for_n(tasks_k, first_level);
+        check_dispatched(pool.for_n(tasks_k, first_level));
     };
 
     auto const generation = pool.unsafe_for_threads(outer);
@@ -1037,7 +1049,8 @@ static void test_forks_from_thread_zero() noexcept {
     expect_true(visits.refused.load() == threads - 1);
 
     std::atomic<std::size_t> plain_visits {0};
-    pool.for_threads([&](std::size_t) noexcept { plain_visits.fetch_add(1, std::memory_order_relaxed); });
+    check_dispatched(
+        pool.for_threads([&](std::size_t) noexcept { plain_visits.fetch_add(1, std::memory_order_relaxed); }));
     expect_true(plain_visits.load() == threads);
 }
 
@@ -1071,7 +1084,8 @@ static void test_tokenless_join_on_thread_zero_returns() noexcept {
     expect_equal(forked.load(std::memory_order_relaxed), threads);
 
     std::atomic<std::size_t> plain_visits {0};
-    pool->for_threads([&](std::size_t) noexcept { plain_visits.fetch_add(1, std::memory_order_relaxed); });
+    check_dispatched(
+        pool->for_threads([&](std::size_t) noexcept { plain_visits.fetch_add(1, std::memory_order_relaxed); }));
     expect_equal(plain_visits.load(std::memory_order_relaxed), threads);
     delete pool;
 }
@@ -1279,8 +1293,9 @@ static void test_mixed_exclusivity_overlaps_through_guards() noexcept {
     auto join_second = second_pool.for_threads([&](std::size_t const thread_index) noexcept {
         visited[first_size + thread_index].store(true, std::memory_order_relaxed);
     });
-    first_pool.for_threads(
-        [&](std::size_t const thread_index) noexcept { visited[thread_index].store(true, std::memory_order_relaxed); });
+    check_dispatched(first_pool.for_threads([&](std::size_t const thread_index) noexcept {
+        visited[thread_index].store(true, std::memory_order_relaxed);
+    }));
     join_second.join();
 
     for (std::size_t i = 0; i < total_size; ++i) expect_true(visited[i]);
@@ -1304,11 +1319,11 @@ static void test_for_n_across_uncomfortable_sizes() noexcept {
         };
 
         // Both schedulers must cover the awkward sizes exactly; a drop is as wrong as a duplicate.
-        pool.for_n(input_size, probe);
+        check_dispatched(pool.for_n(input_size, probe));
         expect_equal(executed.load(std::memory_order_relaxed), input_size);
 
         executed.store(0, std::memory_order_relaxed);
-        pool.for_n_dynamic(input_size, probe);
+        check_dispatched(pool.for_n_dynamic(input_size, probe));
         expect_equal(executed.load(std::memory_order_relaxed), input_size);
         expect_true(!out_of_bounds.load(std::memory_order_relaxed));
     }
@@ -1327,14 +1342,14 @@ static void check_for_slices_cover(pool_type_ &pool, std::size_t const n) noexce
     std::atomic<std::size_t> slices_count {0};
     std::atomic<bool> out_of_bounds {false};
 
-    pool.for_slices(n, [&](fu::tasks_range_t range, fu::thread_in_domain_t) noexcept {
+    check_dispatched(pool.for_slices(n, [&](fu::tasks_range_t range, fu::thread_in_domain_t) noexcept {
         if (range.first + range.count > n) {
             out_of_bounds.store(true, std::memory_order_relaxed);
             return;
         }
         slices_count.fetch_add(1, std::memory_order_relaxed);
         for (std::size_t const task : range) executions[task].fetch_add(1, std::memory_order_relaxed);
-    });
+    }));
 
     // Every thread is dispatched exactly once, whether or not it drew any tasks.
     expect_equal(slices_count.load(std::memory_order_relaxed), pool.threads_count());
@@ -1394,8 +1409,9 @@ static void test_spawn_terminate_churn_loses_nothing() noexcept {
         if (!expect_true(fu::succeeded(pool.spawn(maker.scope())))) return;
         executed.store(0, std::memory_order_relaxed);
         std::size_t const n = pool.threads_count() + round % 3; // ? Vary the remainder across rounds
-        pool.for_n(
-            n, [&](std::size_t, fu::thread_in_domain_t) noexcept { executed.fetch_add(1, std::memory_order_relaxed); });
+        check_dispatched(pool.for_n(n, [&](std::size_t, fu::thread_in_domain_t) noexcept {
+            executed.fetch_add(1, std::memory_order_relaxed);
+        }));
         expect_equal(executed.load(std::memory_order_relaxed), n);
         pool.terminate();
     }
@@ -1415,9 +1431,9 @@ static void test_two_callers_drive_two_pools_apart() noexcept {
         std::atomic<std::size_t> counter {0};
         for (std::size_t round = 0; round != 8; ++round) {
             counter.store(0, std::memory_order_relaxed);
-            pool.for_n(tasks_k, [&](std::size_t, fu::thread_in_domain_t) noexcept {
+            check_dispatched(pool.for_n(tasks_k, [&](std::size_t, fu::thread_in_domain_t) noexcept {
                 counter.fetch_add(1, std::memory_order_relaxed);
-            });
+            }));
             if (counter.load(std::memory_order_relaxed) != tasks_k) {
                 ok.store(false, std::memory_order_relaxed);
                 return;
@@ -1459,11 +1475,11 @@ static void test_for_n_visits_each_task_once_and_again() noexcept {
     auto pool = maker.construct();
     if (!expect_true(fu::succeeded(pool.spawn(maker.scope())))) return;
 
-    pool.for_n(default_parallel_tasks_k, [&](std::size_t const task, fu::thread_in_domain_t) noexcept {
+    check_dispatched(pool.for_n(default_parallel_tasks_k, [&](std::size_t const task, fu::thread_in_domain_t) noexcept {
         // ? Relax the memory order - result order doesn't matter, we'll sort 'em later
         std::size_t const count_populated = counter.fetch_add(1, std::memory_order_relaxed);
         visited[count_populated].task = task;
-    });
+    }));
 
     // Make sure that all task indices are unique and form the full range of [0,
     // `default_parallel_tasks_k`).
@@ -1472,11 +1488,11 @@ static void test_for_n_visits_each_task_once_and_again() noexcept {
 
     // Make sure repeated calls to `for_n` work
     counter = 0;
-    pool.for_n(default_parallel_tasks_k, [&](std::size_t const task, fu::thread_in_domain_t) noexcept {
+    check_dispatched(pool.for_n(default_parallel_tasks_k, [&](std::size_t const task, fu::thread_in_domain_t) noexcept {
         // ? Relax the memory order - result order doesn't matter, we'll sort 'em later
         std::size_t const count_populated = counter.fetch_add(1, std::memory_order_relaxed);
         visited[count_populated].task = task;
-    });
+    }));
 
     // Make sure that all task indices are unique and form the full range of [0,
     // `default_parallel_tasks_k`).
@@ -1487,9 +1503,9 @@ static void test_for_n_visits_each_task_once_and_again() noexcept {
     std::vector<aligned_visit_t> visited_threads(pool.threads_count());
     constexpr std::size_t invalid_task = (std::numeric_limits<std::size_t>::max)();
     for (auto &visit : visited_threads) visit.task = invalid_task;
-    pool.for_n(
+    check_dispatched(pool.for_n(
         default_parallel_tasks_k, // ? Could have been an arbitrary number `>= pool.threads_count()`
-        [&](std::size_t const, fu::thread_in_domain_t at) noexcept { visited_threads[at.thread].task = at.thread; });
+        [&](std::size_t const, fu::thread_in_domain_t at) noexcept { visited_threads[at.thread].task = at.thread; }));
 
     expect_true(contains_iota(visited_threads));
 }
@@ -1504,11 +1520,12 @@ static void test_for_n_dynamic_covers_uneven_work() noexcept {
 
     std::vector<aligned_visit_t> visited(default_parallel_tasks_k);
     std::atomic<std::size_t> counter(0);
-    pool.for_n_dynamic(default_parallel_tasks_k, [&](std::size_t const task, fu::thread_in_domain_t) noexcept {
-        // ? Relax the memory order - result order doesn't matter, we'll sort 'em later
-        std::size_t const count_populated = counter.fetch_add(1, std::memory_order_relaxed);
-        visited[count_populated].task = task;
-    });
+    check_dispatched(
+        pool.for_n_dynamic(default_parallel_tasks_k, [&](std::size_t const task, fu::thread_in_domain_t) noexcept {
+            // ? Relax the memory order - result order doesn't matter, we'll sort 'em later
+            std::size_t const count_populated = counter.fetch_add(1, std::memory_order_relaxed);
+            visited[count_populated].task = task;
+        }));
 
     // Make sure that all task indices are unique and form the full range of [0,
     // `default_parallel_tasks_k`).
@@ -1517,11 +1534,12 @@ static void test_for_n_dynamic_covers_uneven_work() noexcept {
 
     // Make sure repeated calls to `for_n` work
     counter = 0;
-    pool.for_n_dynamic(default_parallel_tasks_k, [&](std::size_t const task, fu::thread_in_domain_t) noexcept {
-        // ? Relax the memory order - result order doesn't matter, we'll sort 'em later
-        std::size_t const count_populated = counter.fetch_add(1, std::memory_order_relaxed);
-        visited[count_populated].task = task;
-    });
+    check_dispatched(
+        pool.for_n_dynamic(default_parallel_tasks_k, [&](std::size_t const task, fu::thread_in_domain_t) noexcept {
+            // ? Relax the memory order - result order doesn't matter, we'll sort 'em later
+            std::size_t const count_populated = counter.fetch_add(1, std::memory_order_relaxed);
+            visited[count_populated].task = task;
+        }));
 
     expect_equal(counter.load(), default_parallel_tasks_k);
     expect_true(contains_iota(visited));
@@ -1552,7 +1570,7 @@ static case_result_t test_for_n_dynamic_steals_from_a_stalled_thread() noexcept 
     std::vector<std::atomic<unsigned>> executions(tasks_k);
     for (auto &e : executions) e.store(0, std::memory_order_relaxed);
 
-    pool.for_n_dynamic(tasks_k, [&](std::size_t const task, fu::thread_in_domain_t at) noexcept {
+    check_dispatched(pool.for_n_dynamic(tasks_k, [&](std::size_t const task, fu::thread_in_domain_t at) noexcept {
         // Thread 0 crawls: a spin, not a sleep, so the pool's own yields don't mask the stall.
         if (at.thread == 0) {
             volatile std::size_t sink = 0;
@@ -1561,7 +1579,7 @@ static case_result_t test_for_n_dynamic_steals_from_a_stalled_thread() noexcept 
         }
         executions[task].fetch_add(1, std::memory_order_relaxed);
         total.fetch_add(1, std::memory_order_relaxed);
-    });
+    }));
 
     expect_equal(total.load(), tasks_k);                                              // ! Some task ran twice, or never
     for (std::size_t i = 0; i < tasks_k; ++i) expect_equal(executions[i].load(), 1u); // ! Every task exactly once
@@ -1596,10 +1614,10 @@ static void test_for_n_dynamic_refusals_leave_the_cursors() noexcept {
     };
 
     std::atomic<std::size_t> admitted {0};
-    pool.for_n_dynamic(tasks_k, [&](std::size_t const task, fu::thread_in_domain_t at) noexcept {
+    check_dispatched(pool.for_n_dynamic(tasks_k, [&](std::size_t const task, fu::thread_in_domain_t at) noexcept {
         run_once(task, at);
         if (pool.for_n_dynamic(1, run_once).generation() != 0) admitted.fetch_add(1, std::memory_order_relaxed);
-    });
+    }));
     expect_equal(admitted.load(), 0u);                                                // ! Admitted inside itself
     for (std::size_t i = 0; i < tasks_k; ++i) expect_equal(executions[i].load(), 1u); // ! A refusal rewound
 
@@ -1634,7 +1652,7 @@ static void check_dynamic_regime_covers(pool_type_ &pool, std::size_t const n, b
     std::vector<std::atomic<unsigned>> executions(n);
     for (auto &e : executions) e.store(0, std::memory_order_relaxed);
 
-    pool.for_n_dynamic(n, [&](std::size_t const task, fu::thread_in_domain_t at) noexcept {
+    check_dispatched(pool.for_n_dynamic(n, [&](std::size_t const task, fu::thread_in_domain_t at) noexcept {
         // ? A spin, not a sleep, so the pool's yields don't mask it. Keyed on the executing
         // thread's domain, so a stealer from elsewhere runs the stolen task at full speed.
         if (crawl && at.compute_domain == 0) {
@@ -1646,7 +1664,7 @@ static void check_dynamic_regime_covers(pool_type_ &pool, std::size_t const n, b
             cross_domain_runs.fetch_add(1, std::memory_order_relaxed);
         executions[task].fetch_add(1, std::memory_order_relaxed);
         total.fetch_add(1, std::memory_order_relaxed);
-    });
+    }));
 
     expect_equal(total.load(), n);                                              // ! Some task ran twice, or never
     for (std::size_t i = 0; i < n; ++i) expect_equal(executions[i].load(), 1u); // ! Every task exactly once
@@ -1694,14 +1712,15 @@ static void test_for_n_dynamic_oversubscribed() noexcept {
     std::vector<aligned_visit_t> visited(default_parallel_tasks_k);
     std::atomic<std::size_t> counter(0);
     thread_local volatile std::size_t some_local_work = 0;
-    pool.for_n_dynamic(default_parallel_tasks_k, [&](std::size_t const task, fu::thread_in_domain_t) noexcept {
-        // Perform some weird amount of work, that is not very different between consecutive tasks.
-        for (std::size_t i = 0; i != task % oversubscription; ++i) some_local_work = some_local_work + i * i;
+    check_dispatched(
+        pool.for_n_dynamic(default_parallel_tasks_k, [&](std::size_t const task, fu::thread_in_domain_t) noexcept {
+            // Perform some uneven amount of work, not very different between consecutive tasks.
+            for (std::size_t i = 0; i != task % oversubscription; ++i) some_local_work = some_local_work + i * i;
 
-        // ? Relax the memory order - result order doesn't matter, we'll sort 'em later
-        std::size_t const count_populated = counter.fetch_add(1, std::memory_order_relaxed);
-        visited[count_populated].task = task;
-    });
+            // ? Relax the memory order - result order doesn't matter, we'll sort 'em later
+            std::size_t const count_populated = counter.fetch_add(1, std::memory_order_relaxed);
+            visited[count_populated].task = task;
+        }));
 
     // Make sure that all task indices are unique and form the full range of [0,
     // `default_parallel_tasks_k`).
@@ -1730,10 +1749,11 @@ static void test_sleep_then_wake_loses_nothing() noexcept {
         if (batch == 2) pool.nap(), pool.sleep();
         if (batch == 3) pool.sleep(), pool.nap();
         counter.store(0, std::memory_order_relaxed);
-        pool.for_n(default_parallel_tasks_k, [&](std::size_t const task, fu::thread_in_domain_t) noexcept {
-            std::size_t const count_populated = counter.fetch_add(1, std::memory_order_relaxed);
-            visited[count_populated].task = task;
-        });
+        check_dispatched(
+            pool.for_n(default_parallel_tasks_k, [&](std::size_t const task, fu::thread_in_domain_t) noexcept {
+                std::size_t const count_populated = counter.fetch_add(1, std::memory_order_relaxed);
+                visited[count_populated].task = task;
+            }));
         expect_equal(counter.load(std::memory_order_relaxed), default_parallel_tasks_k);
         expect_true(contains_iota(visited));
     }
@@ -1753,11 +1773,11 @@ static void test_static_and_dynamic_dispatch_share_a_pool() noexcept {
     std::vector<aligned_visit_t> visited(default_parallel_tasks_k);
     std::atomic<std::size_t> counter(0);
 
-    pool.for_n(default_parallel_tasks_k, [&](std::size_t const task, fu::thread_in_domain_t) noexcept {
+    check_dispatched(pool.for_n(default_parallel_tasks_k, [&](std::size_t const task, fu::thread_in_domain_t) noexcept {
         // ? Relax the memory order - result order doesn't matter, we'll sort 'em later
         std::size_t const count_populated = counter.fetch_add(1, std::memory_order_relaxed);
         visited[count_populated].task = task;
-    });
+    }));
     expect_equal(counter.load(), default_parallel_tasks_k);
     expect_true(contains_iota(visited));
 
@@ -1769,11 +1789,12 @@ static void test_static_and_dynamic_dispatch_share_a_pool() noexcept {
 
     // Make sure repeated calls to `for_n` work
     counter = 0;
-    pool.for_n_dynamic(default_parallel_tasks_k, [&](std::size_t const task, fu::thread_in_domain_t) noexcept {
-        // ? Relax the memory order - result order doesn't matter, we'll sort 'em later
-        std::size_t const count_populated = counter.fetch_add(1, std::memory_order_relaxed);
-        visited[count_populated].task = task;
-    });
+    check_dispatched(
+        pool.for_n_dynamic(default_parallel_tasks_k, [&](std::size_t const task, fu::thread_in_domain_t) noexcept {
+            // ? Relax the memory order - result order doesn't matter, we'll sort 'em later
+            std::size_t const count_populated = counter.fetch_add(1, std::memory_order_relaxed);
+            visited[count_populated].task = task;
+        }));
 
     expect_equal(counter.load(), default_parallel_tasks_k);
     expect_true(contains_iota(visited));
@@ -1820,8 +1841,8 @@ static case_result_t test_mixed_dispatch_survives_epoch_wraps(std::size_t const 
     std::size_t const one_wrap = (static_cast<std::size_t>((std::numeric_limits<index_t>::max)()) + 1) / 4 + 1;
     std::size_t const scaled_cycles = cycles > 1 ? fu::max_of(scaled_iterations(cycles), one_wrap) : cycles;
     for (std::size_t cycle = 0; cycle != scaled_cycles; ++cycle) {
-        dispatch_and_verify([&] { pool.for_n(n, log_visit); });
-        dispatch_and_verify([&] { pool.for_n_dynamic(n, log_visit); });
+        dispatch_and_verify([&] { check_dispatched(pool.for_n(n, log_visit)); });
+        dispatch_and_verify([&] { check_dispatched(pool.for_n_dynamic(n, log_visit)); });
     }
     return {};
 }
@@ -2018,10 +2039,10 @@ static void check_spawn_shape_dispatches(std::size_t const threads) noexcept {
             expect_true(pool.threads_count(colocation) <= domain.core_ids.size());
     }
 
-    pool.for_n_dynamic(tasks_k, [&](std::size_t const task, fu::thread_in_domain_t) noexcept {
+    check_dispatched(pool.for_n_dynamic(tasks_k, [&](std::size_t const task, fu::thread_in_domain_t) noexcept {
         std::size_t const count_populated = counter.fetch_add(1, std::memory_order_relaxed);
         visited[count_populated].task = task;
-    });
+    }));
     expect_equal(counter.load(std::memory_order_relaxed), tasks_k);
     expect_true(contains_iota(visited));
     pool.terminate();
@@ -2412,7 +2433,7 @@ static void check_atomic_ref_under_contention() noexcept {
 
     fu::flat_pool_t pool;
     if (!expect_true(fu::succeeded(pool.spawn(threads_k)))) return;
-    pool.for_threads([&](std::size_t const thread) noexcept {
+    check_dispatched(pool.for_threads([&](std::size_t const thread) noexcept {
         for (std::size_t round = 0; round != rounds_k; ++round) {
             atomic_ref_<std::uint32_t>(dispensed).store_add(1u, std::memory_order_relaxed);
             (void)atomic_ref_<std::uint32_t>(claimed).fetch_add_if_at_most(1u, claim_limit_k,
@@ -2425,7 +2446,7 @@ static void check_atomic_ref_under_contention() noexcept {
             if (atomic_ref_<std::uint64_t>(parity).fetch_test_and_flip_bit(63u, std::memory_order_relaxed))
                 atomic_ref_<std::uint32_t>(flips_from_set).store_add(1u, std::memory_order_relaxed);
         }
-    });
+    }));
 
     expect_equal(dispensed, threads_k * rounds_k);
     expect_equal(claimed, claim_limit_k); // ? The bounded claim stops exactly at the limit
@@ -2487,7 +2508,7 @@ static case_result_t test_waiter_waits_until_changed() noexcept {
 
     fu::flat_pool_t pool;
     if (!expect_true(fu::succeeded(pool.spawn(2)))) return {};
-    pool.for_threads([&](std::size_t const thread) noexcept {
+    check_dispatched(pool.for_threads([&](std::size_t const thread) noexcept {
         std::uint64_t &awaited = thread == 0 ? returned : served;
         std::uint64_t &moved = thread == 0 ? served : returned;
         for (std::size_t round = 1; round <= rounds; ++round) {
@@ -2510,7 +2531,7 @@ static case_result_t test_waiter_waits_until_changed() noexcept {
                 waiter.notify_waiters(&moved);
             }
         }
-    });
+    }));
     expect_equal(served, rounds * high_half_k);
     expect_equal(returned, rounds * high_half_k);
     return {};
@@ -2569,7 +2590,7 @@ static case_result_t test_fair_mutex_serves_in_order() noexcept {
     drawn.store(0, std::memory_order_relaxed);
     std::vector<std::size_t> entries;
     entries.reserve(threads);
-    pool.for_threads([&](std::size_t const thread) noexcept {
+    check_dispatched(pool.for_threads([&](std::size_t const thread) noexcept {
         if (thread == 0) {
             ordered.lock();
             drawn.store(1, std::memory_order_release);
@@ -2581,7 +2602,7 @@ static case_result_t test_fair_mutex_serves_in_order() noexcept {
         }
         entries.push_back(thread);
         ordered.unlock();
-    });
+    }));
     if (expect_equal(entries.size(), threads))
         for (std::size_t thread = 0; thread != threads; ++thread) expect_equal(entries[thread], thread);
 
@@ -2589,7 +2610,7 @@ static case_result_t test_fair_mutex_serves_in_order() noexcept {
     std::size_t const rounds = scaled_iterations(1'000);
     std::size_t guarded = 0;
     std::atomic<std::size_t> holders {0}, overlaps {0};
-    pool.for_threads([&](std::size_t) noexcept {
+    check_dispatched(pool.for_threads([&](std::size_t) noexcept {
         for (std::size_t round = 0; round != rounds; ++round) {
             std::unique_lock guard(contended, std::defer_lock);
             if (round % 2 == 0 || !guard.try_lock()) guard.lock();
@@ -2597,7 +2618,7 @@ static case_result_t test_fair_mutex_serves_in_order() noexcept {
             ++guarded;
             holders.fetch_sub(1, std::memory_order_relaxed);
         }
-    });
+    }));
     expect_equal(guarded, threads * rounds); // ? No increment was lost to a second holder
     expect_equal(overlaps.load(), 0u);
 
@@ -2607,7 +2628,7 @@ static case_result_t test_fair_mutex_serves_in_order() noexcept {
     fu::fair_mutex<reporting_t, atomic_ref_> parking;
     std::int64_t spent_micros = 0;
     drawn.store(0, std::memory_order_relaxed);
-    pool.for_threads([&](std::size_t const thread) noexcept {
+    check_dispatched(pool.for_threads([&](std::size_t const thread) noexcept {
         if (thread == 0) {
             std::lock_guard lock(parking);
             drawn.store(1, std::memory_order_release);
@@ -2620,7 +2641,7 @@ static case_result_t test_fair_mutex_serves_in_order() noexcept {
         }
         if (!expect_true(spin_until([&] { return drawn.load(std::memory_order_acquire) != 0; }))) return;
         std::lock_guard lock(parking);
-    });
+    }));
     std::int64_t const window_micros = std::chrono::duration_cast<std::chrono::microseconds>(hold_k).count();
     if (!expect_true(spent_micros < window_micros / 2))
         std::fprintf(stderr, "  %zu waiters spent %lld us of CPU over a %lld us hold\n", threads - 1,
@@ -2693,7 +2714,7 @@ static case_result_t test_lifetime_releases_once() noexcept {
             released.store(true, std::memory_order_relaxed);
             handle.settle<waiter_type_, atomic_ref_>();
         };
-        pool.for_threads([&](std::size_t const thread) noexcept {
+        check_dispatched(pool.for_threads([&](std::size_t const thread) noexcept {
             for (std::size_t round = 0; round != rounds; ++round) {
                 if (thread == 0 && round == rounds / 2 && handle.close<waiter_type_, atomic_ref_>()) release();
                 if (thread % 2 == 1 && handle.enter_child<waiter_type_, atomic_ref_>()) {
@@ -2706,7 +2727,7 @@ static case_result_t test_lifetime_releases_once() noexcept {
                 calls_inside.fetch_sub(1, std::memory_order_relaxed);
                 handle.leave<waiter_type_, atomic_ref_>();
             }
-        });
+        }));
         if (handle.close<waiter_type_, atomic_ref_>()) release(); // ? The free, after every other call returned
         expect_equal(releases.load(), std::size_t {1});
         expect_equal(admitted_late.load(), std::size_t {0});

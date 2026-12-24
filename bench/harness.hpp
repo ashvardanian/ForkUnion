@@ -58,6 +58,14 @@ void print_line(std::FILE *stream, std::format_string<args_types_...> format, ar
     std::fputc('\n', stream);
 }
 
+/** Exits with status 1 when a pool refused a dispatch, as work that never ran must not be timed. */
+template <typename dispatched_type_>
+void require_dispatched(dispatched_type_ &&dispatched) noexcept {
+    if (succeeded(dispatched_status(dispatched))) return;
+    std::fputs("The pool refused a dispatch, as it runs another one\n", stderr);
+    std::exit(EXIT_FAILURE);
+}
+
 #pragma region Shared Settings
 
 /** Exits with one line naming a setting that does not parse, so a bad value never runs anything. */

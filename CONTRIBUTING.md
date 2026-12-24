@@ -220,6 +220,7 @@ Each rule below is judged by the shared hooks where a pattern can see it, and by
 - __No validation tags.__
   A record never carries a head, magic number, capability mask or vendor tag that exists to check the pointer it came through.
   Passing a handle of another kind, device or lifetime is undefined behavior, and the docs say so instead of a check.
+  A verb still refuses, once, what one call shows is wrong: a null handle, a missing output, or a bad size or enumerator.
   The `handle_records_carry_no_tags` hook refuses such members.
 - __One opaque type per handle.__
   Every C handle is `typedef struct x_handle_t *x_t;`, left incomplete in the public header, never `typedef void *x_t;`.

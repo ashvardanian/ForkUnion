@@ -2068,13 +2068,13 @@ inline std::size_t chase_ns_per_hop_(chase_slot_t const *slots, std::size_t cons
 }
 
 /** Runs @p work on the one pool worker with the given global @p thread index; the other workers
- *  pass through the broadcast untouched. */
+ *  pass through the broadcast untouched. A pool busy with another dispatch runs nothing. */
 template <typename pool_type_, typename work_type_>
-inline void run_on_worker_(pool_type_ &pool, std::size_t const thread, work_type_ &&work) noexcept {
+inline status_t run_on_worker_(pool_type_ &pool, std::size_t const thread, work_type_ &&work) noexcept {
     // ? A `thread_in_domain_t` converts to its global index, so it fits every pool's callback shape
-    pool.for_threads([&](std::size_t const local_thread_index) noexcept {
+    return dispatched_status(pool.for_threads([&](std::size_t const local_thread_index) noexcept {
         if (local_thread_index == thread) work();
-    });
+    }));
 }
 
 /**
@@ -2150,7 +2150,7 @@ inline status_t touchers_per_position_(machine_topology_t const &topology, pool_
 /**
  *  @brief Measures the saturated read bandwidth from every initiator compute domain to one @p
  *      target memory domain, appending the observations to @p edges.
- *  @return false when the stream cannot be allocated or an edge cannot be recorded.
+ *  @return The first failure to allocate the stream, dispatch on @p pool or record an edge.
  *
  *  One @p toucher-filled buffer serves every initiator: streams need no cold start, they evict
  *  themselves. Each initiator's workers read disjoint stripes inside one broadcast, wall-clocked
@@ -2171,7 +2171,10 @@ inline status_t measure_bandwidth_edges_(machine_topology_t const &topology, poo
         stream_bytes_(topology, target_domain, widest_domain_threads) / sizeof(std::uint64_t), widest_domain_threads);
     dynamic_array<std::uint64_t> stream;
     if (status_t const grew = stream.resize_uninitialized(words); failed(grew)) return grew;
-    run_on_worker_(pool, toucher, [&]() noexcept { fill_stream_words_(stream.data(), words); });
+    if (status_t const filled =
+            run_on_worker_(pool, toucher, [&]() noexcept { fill_stream_words_(stream.data(), words); });
+        failed(filled))
+        return filled;
 
     for (std::size_t initiator = 0; initiator != pool.compute_domains_count(); ++initiator) {
         std::size_t const first_thread = pool.first_thread(initiator);
@@ -2181,11 +2184,12 @@ inline status_t measure_bandwidth_edges_(machine_topology_t const &topology, poo
         std::uint64_t best_megabytes_per_second = 0;
         for (std::size_t repeat = 0; repeat != 3; ++repeat) {
             auto const started = std::chrono::steady_clock::now();
-            pool.for_threads([&](std::size_t const thread) noexcept {
+            status_t const streamed = dispatched_status(pool.for_threads([&](std::size_t const thread) noexcept {
                 if (thread - first_thread >= domain_threads) return; // ? Another domain's worker sits out
                 auto const stripe = stripes[thread - first_thread];
                 checksums[thread] = stream_words_(stream.data() + stripe.first, stripe.count);
-            });
+            }));
+            if (failed(streamed)) return streamed;
             auto const elapsed = std::chrono::steady_clock::now() - started;
             std::uint64_t const nanoseconds = max_of(
                 static_cast<std::uint64_t>(std::chrono::duration_cast<std::chrono::nanoseconds>(elapsed).count()),
@@ -2441,6 +2445,7 @@ class measured_fabric {
      *  @par Statuses:
      *  - @c config_mismatch_k The pool cannot place pages on every domain it would walk, as a
      *    terminated pool or an unpinned one on a machine of several domains cannot.
+     *  - @c contended_k The pool is running another dispatch.
      */
     template <typename pool_type_>
     status_t harvest(machine_topology_t const &topology, pool_type_ &pool) noexcept {
@@ -2505,16 +2510,19 @@ class measured_fabric {
                 dynamic_array<chase_slot_t> list;
                 if (status_t const grew = list.resize_uninitialized(slots); failed(grew)) return grew;
                 std::size_t drained = 0; // ! Escapes the broadcast and feeds the tail below, or the drain elides
-                run_on_worker_(pool, touchers[target], [&]() noexcept {
+                status_t const placed = run_on_worker_(pool, touchers[target], [&]() noexcept {
                     thread_chase_list_(list.data(), slots);
                     std::size_t sum = 0;
                     for (std::size_t i = 0; i != evictor.size(); ++i) sum += evictor[i].next_slot_index;
                     drained = sum;
                 });
+                if (failed(placed)) return placed;
 
                 std::size_t nanoseconds = 0;
-                run_on_worker_(pool, pool.first_thread(initiator),
-                               [&]() noexcept { nanoseconds = chase_ns_per_hop_(list.data(), hops, segments); });
+                status_t const chased = run_on_worker_(pool, pool.first_thread(initiator), [&]() noexcept {
+                    nanoseconds = chase_ns_per_hop_(list.data(), hops, segments);
+                });
+                if (failed(chased)) return chased;
                 nanoseconds += drained == ~std::size_t(0); // ? The data-dependent tail defeats elision
                 // ? A latency-only observation: the lone-core chase says nothing about bandwidth
                 measured_edge_t const edge {
