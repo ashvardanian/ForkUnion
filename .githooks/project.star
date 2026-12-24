@@ -1,7 +1,7 @@
 # ForkUnion's own checks, behind the settings the shared checks read.
 
 settings(
-    shared_sha256 = "7e3609335d6254dfb871bcb83d52daba73d75f797338d9f9877fc88081ac1ad4",
+    shared_sha256 = "d087b8d37a2875f2cc9005ca198a34634a68a894789677eb821b4b93b1a7e93e",
     project_name = "ForkUnion",
     project_namespace = "ashvardanian::forkunion",
     project_include_prefix = "forkunion",
