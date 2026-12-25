@@ -2264,9 +2264,30 @@ static void check_atomic_ref_extensions() noexcept {
     expect_equal(signed_reference.fetch_add_if_at_least(signed_word_t(5), signed_word_t(5), std::memory_order_release),
                  signed_word_t(0)); // 0 + 5 >= 5: adds
     expect_equal(signed_word, signed_word_t(5));
+
+    // A limit below the operand still admits words far enough under it, as a floor above the
+    // negative operand does for the subtraction.
+    signed_reference.store(signed_word_t(-10), std::memory_order_relaxed);
+    expect_equal(signed_reference.fetch_add_if_at_most(signed_word_t(5), signed_word_t(-2), std::memory_order_acq_rel),
+                 signed_word_t(-10)); // -10 + 5 <= -2: adds
+    expect_equal(signed_reference.fetch_add_if_at_most(signed_word_t(5), signed_word_t(-2), std::memory_order_acq_rel),
+                 signed_word_t(-5)); // -5 + 5 > -2: refuses
+    signed_reference.store(signed_word_t(10), std::memory_order_relaxed);
+    expect_equal(signed_reference.fetch_sub_if_at_least(signed_word_t(-5), signed_word_t(0), std::memory_order_acq_rel),
+                 signed_word_t(10)); // 10 + 5 >= 0: subtracts
+    expect_equal(signed_word, signed_word_t(15));
+    expect_equal(signed_reference.fetch_add_if_at_most(signed_word_t(-5), signed_word_t(14), std::memory_order_acq_rel),
+                 signed_word_t(15)); // ? A word past the limit refuses even a negative operand
+    expect_equal(signed_reference.fetch_add_if_at_most(signed_word_t(-5), signed_word_t(15), std::memory_order_acq_rel),
+                 signed_word_t(15)); // 15 - 5 <= 15: adds
+    expect_equal(signed_word, signed_word_t(10));
     constexpr signed_word_t lowest_k = (std::numeric_limits<signed_word_t>::min)();
     constexpr signed_word_t highest_k = (std::numeric_limits<signed_word_t>::max)();
     signed_reference.store(lowest_k, std::memory_order_relaxed);
+    expect_equal(signed_reference.fetch_add_if_at_most(signed_word_t(1), lowest_k, std::memory_order_acq_rel),
+                 lowest_k); // ? `limit - operand` below the minimum: no word qualifies
+    expect_equal(signed_reference.fetch_sub_if_at_least(signed_word_t(1), highest_k, std::memory_order_acq_rel),
+                 lowest_k); // ? `floor + operand` past the maximum: no word qualifies
     expect_equal(signed_reference.fetch_add_if_at_least(signed_word_t(3), signed_word_t(lowest_k + 1),
                                                         std::memory_order_acq_rel),
                  lowest_k); // ? `floor - operand` below the minimum: every word qualifies
@@ -2754,12 +2775,16 @@ int main(int argc, char **argv) {
                                                      std::uint64_t>);
 #endif
 #if FORKUNION_TARGET_X8664_CMPCCXADD
-    run_test_case("test_atomic_ref_keeps_its_contract<fu::x86_cmpccxadd_atomic_ref, std::uint32_t, std::uint64_t>",
-                  test_atomic_ref_keeps_its_contract<fu::x86_cmpccxadd_atomic_ref, std::uint32_t, std::uint64_t>);
+    run_test_case("test_atomic_ref_keeps_its_contract<fu::x86_cmpccxadd_atomic_ref, std::uint8_t, std::uint16_t, " //
+                  "std::uint32_t, std::uint64_t>",
+                  test_atomic_ref_keeps_its_contract<fu::x86_cmpccxadd_atomic_ref, std::uint8_t, std::uint16_t,
+                                                     std::uint32_t, std::uint64_t>);
 #endif
 #if FORKUNION_TARGET_X8664_RAOINT
-    run_test_case("test_atomic_ref_keeps_its_contract<fu::x86_raoint_atomic_ref, std::uint32_t, std::uint64_t>",
-                  test_atomic_ref_keeps_its_contract<fu::x86_raoint_atomic_ref, std::uint32_t, std::uint64_t>);
+    run_test_case("test_atomic_ref_keeps_its_contract<fu::x86_raoint_atomic_ref, std::uint8_t, std::uint16_t, " //
+                  "std::uint32_t, std::uint64_t>",
+                  test_atomic_ref_keeps_its_contract<fu::x86_raoint_atomic_ref, std::uint8_t, std::uint16_t,
+                                                     std::uint32_t, std::uint64_t>);
 #endif
 #if FORKUNION_TARGET_ARM64_LSE
     run_test_case("test_atomic_ref_keeps_its_contract<fu::arm64_lse_atomic_ref, std::uint8_t, std::uint16_t, " //

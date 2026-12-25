@@ -374,9 +374,10 @@ struct standard_atomic_ref {
 
     /** Adds @p operand only if the sum stays at most @p limit - one @c cmpccxadd on Intel, a
      *  read-first compare-exchange loop elsewhere. Returns the value held before; the caller learns
-     *  the outcome from <tt>observed + operand <= limit</tt>. An operand past the limit, or a floor the
-     *  operand cannot be taken from, merely observes the word - nothing is required of either,
-     *  beyond a signed sum or difference that stays representable. */
+     *  the outcome from <tt>observed + operand <= limit</tt>. An unsigned operand past the limit, or a
+     *  floor the operand cannot be taken from, merely observes the word - nothing is required of
+     *  either, beyond a signed sum or difference that stays representable. A negative operand adds
+     *  only while the word stands at the limit or below, so its outcome is <tt>observed <= limit</tt>. */
     value_type_ fetch_add_if_at_most(value_type_ operand, value_type_ limit,
                                      std::memory_order order = std::memory_order_seq_cst) const noexcept
         requires an_atomic_integer<value_type_>
@@ -397,7 +398,9 @@ struct standard_atomic_ref {
     }
 
     /** Subtracts @p operand only if the difference stays at least @p floor - the semaphore acquire.
-     *  Returns the value held before; the outcome is <tt>observed >= floor + operand</tt>. */
+     *  Returns the value held before; the outcome is <tt>observed >= floor + operand</tt>. A negative
+     *  operand subtracts only while the word stands at the floor or above, so its outcome is
+     *  <tt>observed >= floor</tt>. */
     value_type_ fetch_sub_if_at_least(value_type_ operand, value_type_ floor,
                                       std::memory_order order = std::memory_order_seq_cst) const noexcept
         requires an_atomic_integer<value_type_>
@@ -836,7 +839,8 @@ inline std::int64_t x86_cmpgexadd_i64(std::int64_t *word, std::int64_t bound, st
  *  @sa capability_x86_cmpccxadd_k, the admitting bit; x86_raoint_atomic_ref, the same for RAO-INT.
  *
  *  Intel cores from the 2024 E-core Xeons on; <tt>CPUID.(7,1):EAX[7]</tt> says so at runtime. The standard
- *  reference hides its pointer, so the word's address is kept alongside.
+ *  reference hides its pointer, so the word's address is kept alongside. The instruction takes 32-
+ *  and 64-bit words, so narrower ones keep the baseline loop.
  */
 template <typename value_type_>
 struct x86_cmpccxadd_atomic_ref {
@@ -957,17 +961,18 @@ struct x86_cmpccxadd_atomic_ref {
 
     value_type_ fetch_add_if_at_most(value_type_ operand, value_type_ limit,
                                      std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires an_atomic_integer<value_type_> && (sizeof(value_type_) == 4 || sizeof(value_type_) == 8)
+        requires an_atomic_integer<value_type_>
     {
-        // ? `limit - operand` could wrap below for a negative operand
-        if constexpr (std::numeric_limits<value_type_>::is_signed)
-            if (operand < 0) return weaker_().fetch_add_if_at_most(operand, limit, order);
-        // Adds while `word <= limit - operand`: below-or-equal unsigned, less-or-equal signed.
-        // ? Nothing could be admitted
-        if (operand > limit) return weaker_().load(std::memory_order_acquire);
-        word_t const bound = std::bit_cast<word_t>(static_cast<value_type_>(limit - operand));
+        // Adds while `word <= limit - operand`: below-or-equal unsigned, less-or-equal signed. A
+        // negative operand only asks that the word stand at the limit or below.
+        bool const raises = operand > 0;
+        // ? Even the least word would pass the limit
+        if (raises && limit < (std::numeric_limits<value_type_>::min)() + operand)
+            return weaker_().load(std::memory_order_acquire);
+        word_t const bound = std::bit_cast<word_t>(raises ? static_cast<value_type_>(limit - operand) : limit);
         word_t const addend = std::bit_cast<word_t>(operand);
-        if constexpr (std::numeric_limits<value_type_>::is_signed && sizeof(value_type_) == 4)
+        if constexpr (sizeof(value_type_) < 4) return weaker_().fetch_add_if_at_most(operand, limit, order);
+        else if constexpr (std::numeric_limits<value_type_>::is_signed && sizeof(value_type_) == 4)
             return std::bit_cast<value_type_>(
                 x86_cmplexadd_i32(reinterpret_cast<std::int32_t *>(word_), signed_bits_(bound), signed_bits_(addend)));
         else if constexpr (std::numeric_limits<value_type_>::is_signed)
@@ -981,8 +986,8 @@ struct x86_cmpccxadd_atomic_ref {
                 x86_cmpbexadd_u64(reinterpret_cast<std::uint64_t *>(word_), bound, addend));
     }
     value_type_ fetch_add_if_at_least(value_type_ operand, value_type_ floor,
-                                      std::memory_order = std::memory_order_seq_cst) const noexcept
-        requires an_atomic_integer<value_type_> && (sizeof(value_type_) == 4 || sizeof(value_type_) == 8)
+                                      std::memory_order order = std::memory_order_seq_cst) const noexcept
+        requires an_atomic_integer<value_type_>
     {
         // Adds while `word >= floor - operand`: above-or-equal unsigned, at-least signed.
         value_type_ floor_bound;
@@ -990,7 +995,8 @@ struct x86_cmpccxadd_atomic_ref {
         if (!fetch_add_if_at_least_bound(operand, floor, floor_bound)) return weaker_().load(std::memory_order_acquire);
         word_t const bound = std::bit_cast<word_t>(floor_bound);
         word_t const addend = std::bit_cast<word_t>(operand);
-        if constexpr (std::numeric_limits<value_type_>::is_signed && sizeof(value_type_) == 4)
+        if constexpr (sizeof(value_type_) < 4) return weaker_().fetch_add_if_at_least(operand, floor, order);
+        else if constexpr (std::numeric_limits<value_type_>::is_signed && sizeof(value_type_) == 4)
             return std::bit_cast<value_type_>(
                 x86_cmpgexadd_i32(reinterpret_cast<std::int32_t *>(word_), signed_bits_(bound), signed_bits_(addend)));
         else if constexpr (std::numeric_limits<value_type_>::is_signed)
@@ -1004,16 +1010,19 @@ struct x86_cmpccxadd_atomic_ref {
                 x86_cmpaexadd_u64(reinterpret_cast<std::uint64_t *>(word_), bound, addend));
     }
     value_type_ fetch_sub_if_at_least(value_type_ operand, value_type_ floor,
-                                      std::memory_order = std::memory_order_seq_cst) const noexcept
-        requires an_atomic_integer<value_type_> && (sizeof(value_type_) == 4 || sizeof(value_type_) == 8)
+                                      std::memory_order order = std::memory_order_seq_cst) const noexcept
+        requires an_atomic_integer<value_type_>
     {
-        // Subtracts while `word >= floor + operand`: above-or-equal unsigned, at-least signed.
-        value_type_ const sum = static_cast<value_type_>(floor + operand);
-        // ? The bound wrapped: nothing could be taken
-        if (sum < floor) return weaker_().load(std::memory_order_acquire);
-        word_t const bound = std::bit_cast<word_t>(sum);
+        // Subtracts while `word >= floor + operand`: above-or-equal unsigned, at-least signed. A
+        // negative operand only asks that the word stand at the floor or above.
+        bool const lowers = operand > 0;
+        // ? Even the greatest word would pass the floor
+        if (lowers && floor > (std::numeric_limits<value_type_>::max)() - operand)
+            return weaker_().load(std::memory_order_acquire);
+        word_t const bound = std::bit_cast<word_t>(lowers ? static_cast<value_type_>(floor + operand) : floor);
         word_t const negated = static_cast<word_t>(word_t {0} - std::bit_cast<word_t>(operand));
-        if constexpr (std::numeric_limits<value_type_>::is_signed && sizeof(value_type_) == 4)
+        if constexpr (sizeof(value_type_) < 4) return weaker_().fetch_sub_if_at_least(operand, floor, order);
+        else if constexpr (std::numeric_limits<value_type_>::is_signed && sizeof(value_type_) == 4)
             return std::bit_cast<value_type_>(
                 x86_cmpgexadd_i32(reinterpret_cast<std::int32_t *>(word_), signed_bits_(bound), signed_bits_(negated)));
         else if constexpr (std::numeric_limits<value_type_>::is_signed)
@@ -1120,7 +1129,8 @@ inline void x86_axor_u64(std::uint64_t *word, std::uint64_t bits) noexcept {
 /**
  *  @brief The above plus RAO-INT for the relaxed no-return forms, specified to execute at the
  *      shared cache: @c aadd, @c aand, @c aor, @c axor. An ordered one keeps the @c lock-prefixed
- *      instruction, already a full fence. <tt>CPUID.(7,1):EAX[3]</tt> says so at runtime.
+ *      instruction, already a full fence, and so do the 8- and 16-bit words RAO-INT lacks.
+ *      <tt>CPUID.(7,1):EAX[3]</tt> says so at runtime.
  *  @sa capability_x86_raoint_k - the bit admitting it, on top of @c capability_x86_cmpccxadd_k.
  */
 template <typename value_type_>
@@ -1197,63 +1207,63 @@ struct x86_raoint_atomic_ref {
         weaker_().store_min(operand, order);
     }
 
-    /** The conditional adds stay one @c cmpccxadd: RAO-INT spells no comparing form. */
+    /** RAO-INT spells no comparing form, so the conditional adds stay the previous rung's. */
     value_type_ fetch_add_if_at_most(value_type_ operand, value_type_ limit,
                                      std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires an_atomic_integer<value_type_> && (sizeof(value_type_) == 4 || sizeof(value_type_) == 8)
+        requires an_atomic_integer<value_type_>
     {
         return weaker_().fetch_add_if_at_most(operand, limit, order);
     }
     value_type_ fetch_add_if_at_least(value_type_ operand, value_type_ floor,
                                       std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires an_atomic_integer<value_type_> && (sizeof(value_type_) == 4 || sizeof(value_type_) == 8)
+        requires an_atomic_integer<value_type_>
     {
         return weaker_().fetch_add_if_at_least(operand, floor, order);
     }
     value_type_ fetch_sub_if_at_least(value_type_ operand, value_type_ floor,
                                       std::memory_order order = std::memory_order_seq_cst) const noexcept
-        requires an_atomic_integer<value_type_> && (sizeof(value_type_) == 4 || sizeof(value_type_) == 8)
+        requires an_atomic_integer<value_type_>
     {
         return weaker_().fetch_sub_if_at_least(operand, floor, order);
     }
 
     void store_add(value_type_ operand, std::memory_order order = std::memory_order_release) const noexcept
-        requires an_atomic_integer<value_type_> && (sizeof(value_type_) == 4 || sizeof(value_type_) == 8)
+        requires an_atomic_integer<value_type_>
     {
-        if (order != std::memory_order_relaxed) return weaker_().store_add(operand, order);
+        if (sizeof(value_type_) < 4 || order != std::memory_order_relaxed) return weaker_().store_add(operand, order);
         word_t *word = reinterpret_cast<word_t *>(word_);
         if constexpr (sizeof(value_type_) == 4) x86_aadd_u32(word, std::bit_cast<word_t>(operand));
-        else x86_aadd_u64(word, std::bit_cast<word_t>(operand));
+        else if constexpr (sizeof(value_type_) == 8) x86_aadd_u64(word, std::bit_cast<word_t>(operand));
     }
     void store_sub(value_type_ operand, std::memory_order order = std::memory_order_release) const noexcept
-        requires an_atomic_integer<value_type_> && (sizeof(value_type_) == 4 || sizeof(value_type_) == 8)
+        requires an_atomic_integer<value_type_>
     {
         store_add(std::bit_cast<value_type_>(static_cast<word_t>(word_t {0} - std::bit_cast<word_t>(operand))), order);
     }
     void set_bits(value_type_ bits, std::memory_order order = std::memory_order_release) const noexcept
-        requires an_atomic_integer<value_type_> && (sizeof(value_type_) == 4 || sizeof(value_type_) == 8)
+        requires an_atomic_integer<value_type_>
     {
-        if (order != std::memory_order_relaxed) return weaker_().set_bits(bits, order);
+        if (sizeof(value_type_) < 4 || order != std::memory_order_relaxed) return weaker_().set_bits(bits, order);
         word_t *word = reinterpret_cast<word_t *>(word_);
         if constexpr (sizeof(value_type_) == 4) x86_aor_u32(word, std::bit_cast<word_t>(bits));
-        else x86_aor_u64(word, std::bit_cast<word_t>(bits));
+        else if constexpr (sizeof(value_type_) == 8) x86_aor_u64(word, std::bit_cast<word_t>(bits));
     }
     void clear_bits(value_type_ bits, std::memory_order order = std::memory_order_release) const noexcept
-        requires an_atomic_integer<value_type_> && (sizeof(value_type_) == 4 || sizeof(value_type_) == 8)
+        requires an_atomic_integer<value_type_>
     {
-        if (order != std::memory_order_relaxed) return weaker_().clear_bits(bits, order);
+        if (sizeof(value_type_) < 4 || order != std::memory_order_relaxed) return weaker_().clear_bits(bits, order);
         word_t *word = reinterpret_cast<word_t *>(word_);
         word_t const mask = static_cast<word_t>(~std::bit_cast<word_t>(bits));
         if constexpr (sizeof(value_type_) == 4) x86_aand_u32(word, mask);
-        else x86_aand_u64(word, mask);
+        else if constexpr (sizeof(value_type_) == 8) x86_aand_u64(word, mask);
     }
     void flip_bits(value_type_ bits, std::memory_order order = std::memory_order_release) const noexcept
-        requires an_atomic_integer<value_type_> && (sizeof(value_type_) == 4 || sizeof(value_type_) == 8)
+        requires an_atomic_integer<value_type_>
     {
-        if (order != std::memory_order_relaxed) return weaker_().flip_bits(bits, order);
+        if (sizeof(value_type_) < 4 || order != std::memory_order_relaxed) return weaker_().flip_bits(bits, order);
         word_t *word = reinterpret_cast<word_t *>(word_);
         if constexpr (sizeof(value_type_) == 4) x86_axor_u32(word, std::bit_cast<word_t>(bits));
-        else x86_axor_u64(word, std::bit_cast<word_t>(bits));
+        else if constexpr (sizeof(value_type_) == 8) x86_axor_u64(word, std::bit_cast<word_t>(bits));
     }
     bool fetch_test_and_set_bit(unsigned bit, std::memory_order order = std::memory_order_seq_cst) const noexcept
         requires an_atomic_integer<value_type_>
