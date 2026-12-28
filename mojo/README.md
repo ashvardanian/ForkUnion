@@ -15,7 +15,7 @@ preview = ["pixi-build"]
 forkunion = {git = "https://github.com/ashvardanian/ForkUnion", tag = "v4.0.0-rc.1"}
 ```
 
-Vendoring works too and needs no manifest: Mojo resolves a source package ahead of a compiled one, so `mojo run -I <path-to>/mojo` is enough once `libforkunion.so` is on the loader path.
+Vendoring works too and needs no manifest: Mojo resolves a source package ahead of a compiled one, so `mojo run -I <path-to>/mojo` is enough once `libforkunion_shared.so`, or `libforkunion_shared.dylib` on macOS, is on the loader path.
 
 ## Quickstart
 

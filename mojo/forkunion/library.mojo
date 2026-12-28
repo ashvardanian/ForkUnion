@@ -16,6 +16,7 @@ Date: August 22, 2026
 
 from std.ffi import default_rtld, RTLD, OwnedDLHandle, __fn_type_is_cabi, c_int, c_size_t
 from std.memory import ArcPointer
+from std.sys import CompilationTarget
 
 from forkunion.allocators import (
     AllocateAtLeastOnDomain,
@@ -62,10 +63,12 @@ from forkunion.topology import (
 )
 from forkunion.types import Error
 
-comptime _LIBRARY_FILE = StaticString("libforkunion.so")
-"""The name `build-native` installs on every platform, macOS included. The loader already searches
-the environment's library directory, because `mojo build` bakes it into the binary's runpath, so an
-unqualified name is enough for a library installed there."""
+comptime _LIBRARY_FILE = StaticString(
+    "libforkunion_shared.dylib" if CompilationTarget.is_macos() else "libforkunion_shared.so"
+)
+"""The name CMake and `build-native` install. The loader already searches the environment's library
+directory, because `mojo build` bakes it into the binary's runpath, so an unqualified name is enough
+for a library installed there."""
 
 comptime BINDING_MAJOR = 4
 """The major version this binding was written against; a mismatch is refused at load."""
