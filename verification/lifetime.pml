@@ -5,7 +5,7 @@
  *  @brief Spin model of the waits of @c lifetime_t in <tt>include/forkunion/locks.hpp</tt>: a closer
  *      and a claimer park on the word, and a leave wakes them only once the word is closed.
  *
- *  A caller makes one call, a child opens and is freed, and a closer closes. Each wait for the
+ *  A caller makes one call, a child opens and is freed, and two closers close. Each wait for the
  *  calls to drain spins through capped monitored waits and, once its budget runs out, parks in the
  *  kernel on the word it read; a leave that observes the word closed wakes the kernel's queue after
  *  its subtract. The word is scaled down: three bits of calls, two of children. The GenMC client
@@ -13,18 +13,21 @@
  *
  *  - No closer or claimer sleeps through the leave that lets it go.
  *  - Exactly one release, after the admitted call and child wrote their fields.
+ *  - No closer returns before the release finished, unless a child is open.
  *
- *  @budget 256
+ *  @budget 6144
  *  @verify pass sc,rc11
  *  @verify stuck sc wake_every_closed_leave=false: a leave that wakes only when it empties the
  *      calls never wakes a claimer, which waits to be the last call inside, so a claimer parked
  *      beside a refused call sleeps through that call's undo
  *  @verify stuck sc recheck=false: without the kernel's re-check, a closer that parks after the
  *      leave that drained the calls woke nobody sleeps forever
+ *  @verify fail sc repeat_waits=false: a closer that finds the word closed and returns at once
+ *      slips in before the first one claimed the release
  */
-#define thread_count 3
+#define thread_count 4
 #define location_count 3
-#define history_depth 8
+#define history_depth 10
 #include <weak_memory.pml>
 #include <monitor_wait.pml>
 
@@ -63,6 +66,11 @@
  *  choice, overridden by a <tt>@verify</tt> line. */
 #ifndef wake_every_closed_leave
 #define wake_every_closed_leave true
+#endif
+
+/** The knob: a closer finding the word closed goes on to the claim, the header's choice. */
+#ifndef repeat_waits
+#define repeat_waits true
 #endif
 
 bool call_wrote, child_wrote; // the call and the child wrote their fields
@@ -192,20 +200,24 @@ proctype child(byte t) {
     finish()
 }
 
-/** The closer: @c lifetime_t::close, and the release if it claimed it; a close that finds the
+/** A closer: @c lifetime_t::close, and the release if it claimed it; a close that finds the
  *  release taken returns after it finished. */
 proctype closer(byte t) {
     int observed, seen, call_seen, child_seen;
     byte outcome, parked_on;
     read_modify_write(t, word, order_relaxed, observed, observed | closed);
-    wait_for_calls(t, 0, seen, parked_on);
-    claimed(t, observed, outcome, seen, parked_on);
     if
-    :: outcome == took -> release_and_settle(t, call_seen, child_seen, observed)
-    :: outcome == waited -> assert(release_finished)
-    :: else
+    :: !repeat_waits && closed_of(observed) -> assert(release_finished || children_of(newest_value(word)) != 0)
+    :: else ->
+        wait_for_calls(t, 0, seen, parked_on);
+        claimed(t, observed, outcome, seen, parked_on);
+        if
+        :: outcome == took -> release_and_settle(t, call_seen, child_seen, observed)
+        :: outcome == waited -> assert(release_finished)
+        :: else
+        fi
     fi;
     finish()
 }
 
-init { atomic { run caller(0); run child(1); run closer(2) } }
+init { atomic { run caller(0); run child(1); run closer(2); run closer(3) } }

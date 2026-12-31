@@ -2679,9 +2679,10 @@ static case_result_t test_fair_mutex_serves_in_order() noexcept {
  *
  *  First each rule alone: an idle close releases, a repeat or an enter after it does not; a close
  *  with a child open leaves the release to that child's free; children stop at the most the word
- *  counts. Then every core calls in, half of them opening and freeing children, while thread zero
- *  closes mid-way: the release must run once, with no admitted call still inside, and nothing may
- *  be admitted after it.
+ *  counts. Then every core calls in, half of them opening and freeing children, while two threads
+ *  close mid-way: the release must run once, with no admitted call still inside, and nothing may
+ *  be admitted after it. Last, every core closes one idle handle, and none may return until the
+ *  one that claimed the release has finished it.
  */
 template <typename waiter_type_, template <typename> class atomic_ref_>
 static case_result_t test_lifetime_releases_once() noexcept {
@@ -2737,7 +2738,7 @@ static case_result_t test_lifetime_releases_once() noexcept {
         };
         check_dispatched(pool.for_threads([&](std::size_t const thread) noexcept {
             for (std::size_t round = 0; round != rounds; ++round) {
-                if (thread == 0 && round == rounds / 2 && handle.close<waiter_type_, atomic_ref_>()) release();
+                if (thread < 2 && round == rounds / 2 && handle.close<waiter_type_, atomic_ref_>()) release();
                 if (thread % 2 == 1 && handle.enter_child<waiter_type_, atomic_ref_>()) {
                     if (handle.leave_child<waiter_type_, atomic_ref_>()) release();
                     continue;
@@ -2753,6 +2754,22 @@ static case_result_t test_lifetime_releases_once() noexcept {
         expect_equal(releases.load(), std::size_t {1});
         expect_equal(admitted_late.load(), std::size_t {0});
         expect_equal(unsettled_releases.load(), std::size_t {0});
+    }
+    for (std::size_t trial = 0; trial != rounds; ++trial) {
+        fu::lifetime_t handle;
+        std::atomic<bool> finished {false};
+        std::atomic<std::size_t> releases {0}, early_returns {0};
+        check_dispatched(pool.for_threads([&](std::size_t) noexcept {
+            if (handle.close<waiter_type_, atomic_ref_>()) {
+                releases.fetch_add(1, std::memory_order_relaxed);
+                std::this_thread::yield(); // ? Widens the release a racing close must wait out
+                finished.store(true, std::memory_order_relaxed);
+                handle.settle<waiter_type_, atomic_ref_>();
+            }
+            else if (!finished.load(std::memory_order_relaxed)) early_returns.fetch_add(1, std::memory_order_relaxed);
+        }));
+        expect_equal(releases.load(), std::size_t {1});
+        expect_equal(early_returns.load(), std::size_t {0});
     }
     return {};
 }

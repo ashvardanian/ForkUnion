@@ -6,9 +6,9 @@
  *
  *  The enter, leave, child, close and claim steps, each spelled line for line over
  *  @c std::atomic_ref. A caller makes one call that writes the handle's contents, a child opens,
- *  writes them and is freed, and a closer closes; then the free closes again, which returns at
- *  once. The contents are a heap block the one releaser frees, so an access after the release is a
- *  use after free.
+ *  writes them and is freed, and a closer closes, or two closers race beside the call or the child;
+ *  then the free closes again. The contents are a heap block the one releaser frees, so an access
+ *  after the release is a use after free.
  *
  *  - Exactly one release, after every admitted call and child wrote the contents.
  *  - A close that returns with no child open returns after the release finished.
@@ -24,6 +24,10 @@
  *      and wait read the last leave without its writes, and free the contents racing with them
  *  @verify fail sc,rc11,imm lifetime_claimer_counted_false: uncounted, a closer whose child took
  *      the release returns before that release finished
+ *  @verify pass sc,rc11,imm closers_beside_a_call
+ *  @verify pass sc,rc11,imm closers_beside_a_child
+ *  @verify fail sc,rc11,imm closers_beside_a_call_repeat_waits_false: a closer that finds the word
+ *      closed and returns at once does so before the first one released
  */
 #include <cstdint> // `std::uint32_t` - the word
 
@@ -38,6 +42,7 @@ struct knobs_t {
     std::memory_order wait_order = std::memory_order_acquire;
     std::memory_order claimed_wait_order = std::memory_order_acquire;
     bool claimer_counted = true;
+    bool repeat_waits = true;
 };
 
 constexpr knobs_t header_k {};
@@ -46,6 +51,7 @@ constexpr knobs_t child_leave_order_relaxed_k {.child_leave_order = std::memory_
 constexpr knobs_t wait_order_relaxed_k {.wait_order = std::memory_order_relaxed};
 constexpr knobs_t claimed_wait_order_relaxed_k {.claimed_wait_order = std::memory_order_relaxed};
 constexpr knobs_t claimer_counted_false_k {.claimer_counted = false};
+constexpr knobs_t repeat_waits_false_k {.repeat_waits = false};
 
 constexpr std::uint32_t closed_k = std::uint32_t {1} << 31;
 constexpr std::uint32_t released_k = std::uint32_t {1} << 30;
@@ -126,10 +132,11 @@ void *child(void *) noexcept {
     return nullptr;
 }
 
-/** @c lifetime_t::close, returning at once when repeated, and the release if it claimed it. */
+/** @c lifetime_t::close, and the release if it claimed it. */
 template <knobs_t const &knobs_>
 void *closer(void *) noexcept {
-    if (word.fetch_or(closed_k, std::memory_order_relaxed) & closed_k) return nullptr;
+    std::uint32_t const observed = word.fetch_or(closed_k, std::memory_order_relaxed);
+    if (!knobs_.repeat_waits && (observed & closed_k)) return verify(release_finished), nullptr;
     wait_for_calls(0, knobs_.wait_order);
     switch (claimed<knobs_>()) {
     case claim_t::claimed_k: release_and_settle<knobs_>(); break;
@@ -152,6 +159,18 @@ int close_beside_a_call_and_a_child() noexcept {
     return 0;
 }
 
+/** Two closers race beside one @p beside_, a call or a child, and then the free. */
+template <knobs_t const &knobs_, auto beside_>
+int close_twice() noexcept {
+    contents = static_cast<std::uint32_t *>(allocate(2 * sizeof(std::uint32_t)));
+    contents[0] = contents[1] = 0;
+    thread_t const other = spawn(beside_), first = spawn(closer<knobs_>), second = spawn(closer<knobs_>);
+    join(other), join(first), join(second);
+    closer<knobs_>(nullptr);
+    verify(releases.load(std::memory_order_relaxed) == 1);
+    return 0;
+}
+
 extern "C" int lifetime() { return close_beside_a_call_and_a_child<header_k>(); }
 extern "C" int lifetime_leave_order_relaxed() { return close_beside_a_call_and_a_child<leave_order_relaxed_k>(); }
 extern "C" int lifetime_child_leave_order_relaxed() {
@@ -162,3 +181,8 @@ extern "C" int lifetime_claimed_wait_order_relaxed() {
     return close_beside_a_call_and_a_child<claimed_wait_order_relaxed_k>();
 }
 extern "C" int lifetime_claimer_counted_false() { return close_beside_a_call_and_a_child<claimer_counted_false_k>(); }
+extern "C" int closers_beside_a_call() { return close_twice<header_k, call<header_k>>(); }
+extern "C" int closers_beside_a_child() { return close_twice<header_k, child<header_k>>(); }
+extern "C" int closers_beside_a_call_repeat_waits_false() {
+    return close_twice<repeat_waits_false_k, call<repeat_waits_false_k>>();
+}

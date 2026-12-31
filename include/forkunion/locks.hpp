@@ -171,8 +171,8 @@ using fair_mutex_t = fair_mutex<preferred_yield_t, preferred_atomic_ref>;
  *  Each returns @c true to the one caller that must release; that caller releases, then calls
  *  @c settle. The claimer counts as a call until then, and a close or a last child that finds the
  *  release taken waits for those calls to drain, so none returns while the contents are being
- *  released. A free is @c close, the release if it returned @c true, then the delete: a repeated
- *  close returns at once, as the first close or the last child released before returning.
+ *  released. Of several closes racing, any one may claim, so each returns with the contents gone
+ *  or a child open. A free is @c close, the release if it returned @c true, then the delete.
  *  Freeing children first, closing and freeing never from a callback of a call on the same handle,
  *  and freeing after every other call and close returned, are the caller's preconditions, kept by
  *  each language's own ownership.
@@ -280,13 +280,12 @@ class lifetime_t {
                claimed_<micro_yield_type_, atomic_ref_template_>();
     }
 
-    /** Closes once: refuses later calls and children, waits for the calls inside to drain, and is
-     *  true when no child is open and the caller must release. A repeat returns false at once. */
+    /** Refuses later calls and children, waits for the calls inside to drain, and is true when no
+     *  child is open and the caller must release. A repeat waits until that release is done. */
     template <typename micro_yield_type_ = preferred_yield_t,
               template <typename> class atomic_ref_template_ = preferred_atomic_ref>
     bool close() noexcept {
-        if (atomic_ref_template_<std::uint32_t>(word_).fetch_or(closed_k, std::memory_order_relaxed) & closed_k)
-            return false;
+        atomic_ref_template_<std::uint32_t>(word_).fetch_or(closed_k, std::memory_order_relaxed);
         wait_for_calls_<micro_yield_type_, atomic_ref_template_>(0);
         return claimed_<micro_yield_type_, atomic_ref_template_>();
     }
